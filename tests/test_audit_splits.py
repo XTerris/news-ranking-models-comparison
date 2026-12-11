@@ -1,4 +1,6 @@
+import csv
 import json
+import subprocess
 import sys
 from zipfile import ZipFile
 
@@ -232,3 +234,57 @@ def test_synthetic_mode_rejects_reference_train(tmp_path, monkeypatch):
     monkeypatch.setattr(audit_splits, "TRAIN_TSV_SHA256", manifest["train"]["file_sha256"])
     with pytest.raises(ValueError, match="train: unexpected SHA-256"):
         audit(train, dev, manifest)
+
+
+def run_synthetic_cli(train, dev, manifest, output):
+    path = output.parent / "manifest.json"
+    write_json(path, manifest)
+    return subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "mind_pilot.audit_splits",
+            "--train",
+            train,
+            "--dev",
+            dev,
+            "--manifest",
+            path,
+            "--output",
+            output,
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+@pytest.mark.parametrize("role,filename", [("train", "behaviors.tsv"), ("dev", "news.tsv")])
+def test_oversized_tsv_field(tmp_path, role, filename):
+    marker = "PRIVATE_FIELD"
+    field = marker + "x" * csv.field_size_limit()
+    train, dev, manifest = inputs(
+        tmp_path,
+        train=TRAIN.replace("N1-1", field) if role == "train" else TRAIN,
+        dev_news=NEWS.replace("One", field) if role == "dev" else NEWS,
+    )
+    output = tmp_path / "output"
+    result = run_synthetic_cli(train, dev, manifest, output)
+    assert result.returncode != 0
+    assert "Traceback" not in result.stderr and marker not in result.stderr
+    assert not result.stdout and "U101" not in result.stderr
+    assert f"{role}: cannot parse {filename}" in result.stderr
+    assert not output.exists()
+
+
+def test_existing_output_is_preserved(tmp_path):
+    output = tmp_path / "output"
+    output.mkdir()
+    previous = output / "audit.json"
+    previous.write_text("previous report")
+    result = run_synthetic_cli(*inputs(tmp_path), output)
+    assert result.returncode != 0
+    assert "Traceback" not in result.stderr and "already exists" in result.stderr
+    assert not result.stdout and "previous report" not in result.stderr
+    assert list(output.iterdir()) == [previous]
+    assert previous.read_text() == "previous report"

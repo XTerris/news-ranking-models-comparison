@@ -81,9 +81,18 @@ def records(path):
 
 
 def inspect_split(directory, role):
-    news, news_stats = read_news(directory / "news.tsv")
-    metadata = {fields[0]: fields[1:] for fields in records(directory / "news.tsv")}
-    path = directory / "behaviors.tsv"
+    path = directory / "news.tsv"
+    try:
+        news, news_stats = read_news(path)
+        metadata = {fields[0]: fields[1:] for fields in records(path)}
+        path = directory / "behaviors.tsv"
+        stats, ids, events, users = inspect_behaviors(path, role, news)
+    except csv.Error:
+        raise ValueError(f"{role}: cannot parse {path.name}") from None
+    return {"news": news_stats, "behaviors": stats, "users": len(users)}, metadata, ids, events, users
+
+
+def inspect_behaviors(path, role, news):
     # Check event identity even for groups excluded from model training.
     ids, events, users = {}, {}, set()
     for fields in records(path):
@@ -107,7 +116,7 @@ def inspect_split(directory, role):
         raise ValueError(f"{role}: no eligible groups")
     if any(stats[f"{part}_news_coverage"]["missing_references"] for part in ("candidate", "history")):
         raise ValueError(f"{role}: missing news coverage")
-    return {"news": news_stats, "behaviors": stats, "users": len(users)}, metadata, ids, events, users
+    return stats, ids, events, users
 
 
 def audit(train, dev, manifest=None, *, dev_manifest=None):
@@ -178,14 +187,16 @@ def main():
             report = audit(args.train, args.dev, dev_manifest=args.official_dev_manifest)
         else:
             report = audit(args.train, args.dev, json.loads(args.manifest.read_text()))
+        args.output.mkdir(parents=True, exist_ok=False)
+        write_json(args.output / "audit.json", report)
+    except FileExistsError:
+        parser.error("Output path already exists; choose a new directory")
     except BadZipFile:
         parser.error("dev: invalid archive")
     except (TypeError, KeyError):
         parser.error("Invalid manifest structure")
     except (ValueError, OSError) as exc:
         parser.error(str(exc))
-    args.output.mkdir(parents=True, exist_ok=False)
-    write_json(args.output / "audit.json", report)
 
 
 if __name__ == "__main__":
