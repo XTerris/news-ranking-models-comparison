@@ -24,7 +24,7 @@ def build_table(rows, news):
     return matrix, frame
 
 
-def save_table(directory, name, matrix, frame):
+def save_matrix(path, matrix, frame):
     qid = frame.impression_id.to_numpy(dtype=np.int64)
     labels = frame.label.to_numpy(dtype=np.int32)
     _, starts, counts = np.unique(qid, return_index=True, return_counts=True)
@@ -32,6 +32,10 @@ def save_table(directory, name, matrix, frame):
     assert counts.sum() == len(labels) == len(matrix)
     positive = np.add.reduceat(labels, starts)
     assert np.all(positive > 0) and np.all(positive < counts)
-    np.savez(directory / f"{name}.npz", X=matrix, y=labels, qid=qid,
+    np.savez(path, X=matrix, y=labels, qid=qid,
              news_id=frame.news_id.to_numpy(dtype=str), group_sizes=counts)
+
+
+def save_table(directory, name, matrix, frame):
+    save_matrix(directory / f"{name}.npz", matrix, frame)
     frame.to_csv(directory / f"{name}_metadata.tsv.gz", sep="\t", index=False)

@@ -39,6 +39,7 @@ news.tsv
 *_metadata.tsv
 *_metadata.tsv.gz
 predictions.*
+ndcg_per_impression.tsv.gz
 
 # Local configuration and OS files
 .env

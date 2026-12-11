@@ -14,13 +14,15 @@ from .features import FEATURES
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--prepared", type=Path, required=True)
+    parser.add_argument("--train-file", type=Path, help="Use a different training matrix with the shared validation")
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--model", choices=["classifier", "ranker"], required=True)
     args = parser.parse_args()
     import json
     config = json.loads((args.prepared / "config.json").read_text())
     started = time.perf_counter()
-    with np.load(args.prepared / "train.npz", allow_pickle=False) as train, np.load(args.prepared / "validation.npz", allow_pickle=False) as validation:
+    with (np.load(args.train_file or args.prepared / "train.npz", allow_pickle=False) as train,
+          np.load(args.prepared / "validation.npz", allow_pickle=False) as validation):
         X, y, qid = train["X"], train["y"], train["qid"]
         X_val, y_val, qid_val, news_val = validation["X"], validation["y"], validation["qid"], validation["news_id"]
         _, starts, counts = np.unique(qid, return_index=True, return_counts=True)

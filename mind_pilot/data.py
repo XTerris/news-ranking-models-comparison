@@ -15,6 +15,10 @@ SOURCE_PAGE = "https://msnews.github.io/"
 FORMAT_PAGE = "https://learn.microsoft.com/en-us/azure/open-datasets/dataset-microsoft-news"
 SOURCE_URL = "https://huggingface.co/datasets/Recommenders/MIND/resolve/2115068f457b577f93a268fffe22373e45727d89/MINDsmall_train.zip"
 ARCHIVE_SHA256 = "6ef97a271580b98ccfc4301ada55cc639423cb0576a78b8dcfcf74a4dbcc3194"
+TRAIN_TSV_SHA256 = {
+    "behaviors.tsv": "a424547c8fa17c9ea4879c2110221c2b2f2709f4f7615ede0b0d8e4765158658",
+    "news.tsv": "cd49d7da275e9c405f627d75a0de9d4ec6ad43ff8a8db5d23a447591676e09d6",
+}
 NEWS_FIELDS = ("news_id", "category", "subcategory", "title", "abstract", "url", "title_entities", "abstract_entities")
 ID_RE = re.compile(r"N[0-9]+\Z")
 
@@ -191,7 +195,7 @@ def read_behaviors(path, news):
     return eligible, audit, sorted(excluded)
 
 
-def split_and_sample(rows, config):
+def temporal_split(rows, config):
     boundary = datetime.fromisoformat(config["validation_start"])
     early = [r for r in rows if r.time < boundary]
     validation = [r for r in rows if r.time >= boundary]
@@ -201,6 +205,11 @@ def split_and_sample(rows, config):
         raise ValueError("Validation must be the final single calendar day")
     assert max(r.time for r in early) < min(r.time for r in validation)
     assert not {r.impression_id for r in early} & {r.impression_id for r in validation}
+    return early, validation, boundary
+
+
+def split_and_sample(rows, config):
+    early, validation, boundary = temporal_split(rows, config)
     by_day = defaultdict(list)
     for row in early:
         by_day[row.time.date().isoformat()].append(row)

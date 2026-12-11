@@ -65,7 +65,7 @@ def prepare(raw, destination, config):
     return audit
 
 
-def environment():
+def environment(module="mind_pilot.run"):
     root = Path(__file__).resolve().parents[1]
 
     def git(*args):
@@ -79,7 +79,7 @@ def environment():
             "cpu": cpu, "ram_bytes": psutil.virtual_memory().total, "logical_cpus": psutil.cpu_count(), "physical_cores": psutil.cpu_count(logical=False),
             "platform": platform.platform(), "git_commit": git("rev-parse", "HEAD"), "git_status": git("status", "--porcelain"),
             "source_sha256": {str(path.relative_to(root)): sha256(path) for path in sources},
-            "command": shlex.join([sys.executable, "-m", "mind_pilot.run", *sys.argv[1:]])}
+            "command": shlex.join([sys.executable, "-m", module, *sys.argv[1:]])}
 
 
 def compare_prepared(first, second):
