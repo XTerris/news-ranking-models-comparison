@@ -1,0 +1,12 @@
+{
+  "classifier": {
+    "impressions_compared": 100,
+    "reference": "sklearn.metrics.ndcg_score with strict scores after SHA-256 tie ordering",
+    "max_abs_difference": 1.1102230246251565e-16
+  },
+  "ranker": {
+    "impressions_compared": 100,
+    "reference": "sklearn.metrics.ndcg_score with strict scores after SHA-256 tie ordering",
+    "max_abs_difference": 1.1102230246251565e-16
+  }
+}

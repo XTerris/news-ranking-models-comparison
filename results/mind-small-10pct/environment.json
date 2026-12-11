@@ -1,0 +1,31 @@
+{
+  "python": "3.12.12 (main, Dec  9 2025, 19:05:33) [Clang 21.1.4 ]",
+  "libraries": {
+    "numpy": "2.5.5",
+    "pandas": "3.1.2",
+    "scikit-learn": "1.10.0",
+    "scipy": "1.18.1",
+    "xgboost": "3.4.1",
+    "psutil": "7.2.2"
+  },
+  "cpu": "Apple M4 Pro",
+  "ram_bytes": 51539607552,
+  "logical_cpus": 14,
+  "physical_cores": 14,
+  "platform": "macOS-15.8.3-arm64-arm-64bit",
+  "git_commit": "a1b44c35f2675e0702081b19e84c9b1a150279f1",
+  "git_status": "",
+  "source_sha256": {
+    "mind_pilot/__init__.py": "18dfa03154370c52594b38158cba5e5277d95b40d317931d723c38d2cf513d73",
+    "mind_pilot/data.py": "3afb2cb3251f5d473403812315d7a2c7f40e53f5a8207c269ca5cf8e026e10fe",
+    "mind_pilot/features.py": "a8b45287e79b6da8b05287a616d36f03d63bd9a663f839994ba62f389d726621",
+    "mind_pilot/metrics.py": "1f850710c7880ecea325f61984a44c862e58efbb90d18ef1158dc75a8cdd95cc",
+    "mind_pilot/run.py": "7fad5df6c86d064fbac298899145294e5bd63297382e7964b2f77ae3f7b02011",
+    "mind_pilot/worker.py": "76b1bbe823c918da643535e59586c24d0965d8bfb097f86bf4518cc083ac3a65",
+    "config/pilot.json": "632147a34e9e91a7388a7b6f9193c2e51265bea858338f83ba62d9cb839a8214",
+    "pyproject.toml": "8e53e14d44c11f556d33cd29ee5b7411aeb9ad359bb971c8a6dcdf880ef71151",
+    "uv.lock": "7bb9c8aa9443f270b99304140345901404006b7b14414b0bd9318f65c97a5b14"
+  },
+  "command": ".venv/bin/python -m mind_pilot.run --output runs/pilot",
+  "command_note": "Run from the repository root; the original machine-specific absolute executable path was removed for publication."
+}

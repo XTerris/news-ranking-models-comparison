@@ -1,0 +1,9 @@
+{
+  "future_append_features_identical": true,
+  "tested_early_impressions": 12669,
+  "appended_future_impressions": 30270,
+  "sampling_ids_sha256": {
+    "train": "fe689ee392b3599de6ae3dcf50fc49d2399bd3d7586547591303808a3fb04088",
+    "validation": "6bdfae716499b275b8fe921fb5719a0105f0ef3e1b36095fae0073372d1d99a6"
+  }
+}

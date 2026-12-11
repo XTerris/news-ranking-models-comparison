@@ -1,0 +1,14 @@
+{
+  "dataset": "MIND-small official train only",
+  "source_page": "https://msnews.github.io/",
+  "format_page": "https://learn.microsoft.com/en-us/azure/open-datasets/dataset-microsoft-news",
+  "download_url": "https://huggingface.co/datasets/Recommenders/MIND/resolve/2115068f457b577f93a268fffe22373e45727d89/MINDsmall_train.zip",
+  "source_note": "MIND page mirror yjw1029/MIND returned HTTP 401; legacy Azure returned HTTP 409. Used the unmodified archive from the mirror referenced by recommenders-team/recommenders/datasets/mind.py.",
+  "archive_sha256": "6ef97a271580b98ccfc4301ada55cc639423cb0576a78b8dcfcf74a4dbcc3194",
+  "archive_bytes": 52994575,
+  "file_sha256": {
+    "behaviors.tsv": "a424547c8fa17c9ea4879c2110221c2b2f2709f4f7615ede0b0d8e4765158658",
+    "news.tsv": "cd49d7da275e9c405f627d75a0de9d4ec6ad43ff8a8db5d23a447591676e09d6"
+  },
+  "official_dev_used": false
+}

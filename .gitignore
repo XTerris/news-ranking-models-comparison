@@ -1,9 +1,43 @@
+# Python environments, bytecode, caches and build products
 .venv/
+venv/
 __pycache__/
-.pytest_cache/
+*.py[cod]
 *.egg-info/
-data/
-runs/
-work/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.uv-cache/
+.ipynb_checkpoints/
+.coverage
+.coverage.*
+htmlcov/
+build/
+dist/
+
+# Local experiment data and full run artifacts
+/data/
+/runs/
+/work/
+/outputs/
 *.zip
+*.npz
+*.npy
+*.ubj
+*.model
+*.pkl
+*.pickle
+*.joblib
+behaviors.tsv
+news.tsv
+*_embedding.vec
+*_metadata.tsv
+*_metadata.tsv.gz
+predictions.*
+
+# Local configuration and OS files
+.env
+.env.*
+!.env.example
+!.env.template
 .DS_Store

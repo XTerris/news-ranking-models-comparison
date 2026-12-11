@@ -1,0 +1,26 @@
+{
+  "1_classifier": {
+    "device": "cpu",
+    "threads": 4,
+    "trees": 200,
+    "objective": "binary:logistic"
+  },
+  "1_ranker": {
+    "device": "cpu",
+    "threads": 4,
+    "trees": 200,
+    "objective": "rank:ndcg"
+  },
+  "2_classifier": {
+    "device": "cpu",
+    "threads": 4,
+    "trees": 200,
+    "objective": "binary:logistic"
+  },
+  "2_ranker": {
+    "device": "cpu",
+    "threads": 4,
+    "trees": 200,
+    "objective": "rank:ndcg"
+  }
+}

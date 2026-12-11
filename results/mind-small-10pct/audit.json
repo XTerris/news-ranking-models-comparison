@@ -1,0 +1,133 @@
+{
+  "news": {
+    "rows": 51282,
+    "unique_news_ids": 51282,
+    "malformed_rows": 0,
+    "duplicate_ids": 0,
+    "missing_fields": {
+      "abstract": 2666
+    },
+    "columns": [
+      "news_id",
+      "category",
+      "subcategory",
+      "title",
+      "abstract",
+      "url",
+      "title_entities",
+      "abstract_entities"
+    ]
+  },
+  "behaviors": {
+    "rows": 156965,
+    "parseable_rows": 156965,
+    "eligible_impressions": 156965,
+    "excluded_rows": 0,
+    "exclusion_reason_counts": {},
+    "reason_counts_can_overlap": true,
+    "missing_fields": {
+      "history": 3238
+    },
+    "empty_history_parseable_rows": 3238,
+    "unique_impression_ids": 156965,
+    "duplicate_impression_ids": 0,
+    "duplicate_candidate_rows": 0,
+    "time_min": "2019-11-09T00:00:19",
+    "time_max": "2019-11-14T23:59:13",
+    "candidate_news_coverage": {
+      "references": 5843444,
+      "missing_references": 0,
+      "missing_reference_fraction": 0.0,
+      "unique_ids": 20288,
+      "unique_missing_ids": 0,
+      "unique_missing_fraction": 0.0
+    },
+    "history_news_coverage": {
+      "references": 5107639,
+      "missing_references": 0,
+      "missing_reference_fraction": 0.0,
+      "unique_ids": 33195,
+      "unique_missing_ids": 0,
+      "unique_missing_fraction": 0.0
+    },
+    "eligibility": "whole parseable impression, unique impression/candidate IDs, >=1 click and >=1 nonclick",
+    "timezone": "unspecified in source; preserve source wall-clock times without conversion"
+  },
+  "split": {
+    "validation_start": "2019-11-14T00:00:00",
+    "context_impressions": 0,
+    "context_rule": "none needed: only immutable news attributes and the supplied pre-impression history",
+    "rounding": "per day floor(0.1 * eligible_day_count + 0.5), half up; no replacement",
+    "sampling": "numpy PCG64 seed 42, days ascending, numeric impression IDs ascending before choice",
+    "by_day": {
+      "2019-11-09": {
+        "eligible_pool": 13570,
+        "selected": 1357,
+        "fraction": 0.1
+      },
+      "2019-11-10": {
+        "eligible_pool": 15048,
+        "selected": 1505,
+        "fraction": 0.10001329080276448
+      },
+      "2019-11-11": {
+        "eligible_pool": 32799,
+        "selected": 3280,
+        "fraction": 0.10000304887344126
+      },
+      "2019-11-12": {
+        "eligible_pool": 33654,
+        "selected": 3365,
+        "fraction": 0.09998811434004873
+      },
+      "2019-11-13": {
+        "eligible_pool": 31624,
+        "selected": 3162,
+        "fraction": 0.09998735137869973
+      }
+    },
+    "actual_fraction": 0.09999605351434547,
+    "strict_time_order": true,
+    "disjoint_impression_ids": true
+  },
+  "slices": {
+    "eligible_early_pool": {
+      "impressions": 126695,
+      "users": 46012,
+      "candidates": 4621015,
+      "clicks": 189519,
+      "time_min": "2019-11-09T00:00:19",
+      "time_max": "2019-11-13T23:59:21"
+    },
+    "train_10pct": {
+      "impressions": 12669,
+      "users": 10624,
+      "candidates": 462158,
+      "clicks": 18897,
+      "time_min": "2019-11-09T00:04:19",
+      "time_max": "2019-11-13T23:59:21"
+    },
+    "validation": {
+      "impressions": 30270,
+      "users": 20179,
+      "candidates": 1222429,
+      "clicks": 46825,
+      "time_min": "2019-11-14T00:00:00",
+      "time_max": "2019-11-14T23:59:13"
+    }
+  },
+  "shared_users_train_validation": 4734,
+  "feature_rules": {
+    "columns": [
+      "title_length_chars",
+      "title_length_words",
+      "history_length",
+      "history_same_category_fraction"
+    ],
+    "empty_history": "length 0 and category fraction 0",
+    "unknown_news": "empty title and unknown category",
+    "unknown_category": "fraction 0; unknown history entries stay in the denominator",
+    "history": "only the source row's supplied pre-impression history; no aggregation from other impressions",
+    "raw_ids_and_original_candidate_position_are_features": false
+  }
+}
