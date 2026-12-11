@@ -1,8 +1,10 @@
 import json
 import sys
+from zipfile import ZipFile
 
 import pytest
 
+from mind_pilot import audit_splits
 from mind_pilot.audit_splits import audit, main
 from mind_pilot.data import sha256, write_json
 
@@ -79,4 +81,154 @@ def test_bad_provenance(tmp_path, field):
     train, dev, manifest = inputs(tmp_path)
     manifest["dev"][field] = "wrong"
     with pytest.raises(ValueError, match="role or origin|SHA-256"):
+        audit(train, dev, manifest)
+
+
+def official_fixture(tmp_path, monkeypatch, *, dev_rows=DEV):
+    train, dev, synthetic = inputs(tmp_path, dev=dev_rows)
+    monkeypatch.setattr(audit_splits, "TRAIN_TSV_SHA256", synthetic["train"]["file_sha256"])
+    archive = dev / "MINDsmall_dev.zip"
+    with ZipFile(archive, "w") as z:
+        for name in ("news.tsv", "behaviors.tsv"):
+            z.write(dev / name, name)
+    path = tmp_path / "dev-reference.json"
+    write_json(
+        path,
+        {
+            "role": "dev",
+            "origin": "MIND-small",
+            "source_url": "https://example.org/toy.zip",
+            "version": "fixture-1",
+            "archive_sha256": sha256(archive),
+            "file_sha256": synthetic["dev"]["file_sha256"],
+        },
+    )
+    monkeypatch.setattr(audit_splits, "DEV_MANIFEST_SHA256", sha256(path))
+    return train, dev, path
+
+
+def official_cli(monkeypatch, train, dev, path, output):
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "audit",
+            "--train",
+            str(train),
+            "--dev",
+            str(dev),
+            "--official-dev-manifest",
+            str(path),
+            "--output",
+            str(output),
+        ],
+    )
+    main()
+
+
+def test_official_mode_with_toy_references(tmp_path, monkeypatch):
+    train, dev, path = official_fixture(tmp_path, monkeypatch)
+    output = tmp_path / "output"
+    official_cli(monkeypatch, train, dev, path, output)
+    report = json.loads((output / "audit.json").read_text())
+    assert report["origin"] == "MIND-small"
+    assert report["dev_manifest_sha256"] == sha256(path)
+    assert report["dev_archive_sha256"] == sha256(dev / "MINDsmall_dev.zip")
+    assert report["dev_version"] == "fixture-1"
+    assert report["strict_chronology"] is True
+    assert report["train"]["file_sha256"] == audit_splits.TRAIN_TSV_SHA256
+    assert report["dev"]["file_sha256"] == json.loads(path.read_text())["file_sha256"]
+
+
+def test_no_reference_stops_before_reading_any_input(tmp_path, monkeypatch):
+    monkeypatch.setattr(audit_splits, "DEV_MANIFEST_SHA256", None)
+    with pytest.raises(ValueError, match="No approved dev manifest"):
+        audit(tmp_path / "train", tmp_path / "dev", dev_manifest=tmp_path / "absent.json")
+
+
+def test_wrong_directories(tmp_path, monkeypatch):
+    train, dev, path = official_fixture(tmp_path, monkeypatch)
+    with pytest.raises(ValueError, match="separate directories"):
+        audit(train, train, dev_manifest=path)
+    with pytest.raises(ValueError, match="train: unexpected TSV"):
+        audit(dev, train, dev_manifest=path)
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "train/news.tsv",
+        "train/behaviors.tsv",
+        "dev/news.tsv",
+        "dev/behaviors.tsv",
+        "dev/MINDsmall_dev.zip",
+        "dev-reference.json",
+    ],
+)
+def test_wrong_bytes(tmp_path, monkeypatch, name):
+    train, dev, path = official_fixture(tmp_path, monkeypatch)
+    with (tmp_path / name).open("ab") as stream:
+        stream.write(b" ")
+    with pytest.raises(ValueError, match="SHA-256"):
+        audit(train, dev, dev_manifest=path)
+
+
+@pytest.mark.parametrize(
+    "field,value,reason",
+    [
+        ("role", "train", "role or origin"),
+        ("origin", "synthetic", "role or origin"),
+        ("source_url", "", "URL"),
+        ("version", "", "version"),
+        ("archive_sha256", None, "SHA-256"),
+        ("file_sha256", {}, "TSV reference"),
+    ],
+)
+def test_invalid_reference(tmp_path, monkeypatch, field, value, reason):
+    train, dev, path = official_fixture(tmp_path, monkeypatch)
+    write_json(path, json.loads(path.read_text()) | {field: value})
+    monkeypatch.setattr(audit_splits, "DEV_MANIFEST_SHA256", sha256(path))
+    with pytest.raises(ValueError, match=reason):
+        audit(train, dev, dev_manifest=path)
+
+
+def test_archive_must_contain_referenced_tsv(tmp_path, monkeypatch):
+    train, dev, path = official_fixture(tmp_path, monkeypatch)
+    archive = dev / "MINDsmall_dev.zip"
+    with ZipFile(archive, "w") as z:
+        z.writestr("news.tsv", NEWS)
+        z.writestr("behaviors.tsv", TRAIN)
+    write_json(path, json.loads(path.read_text()) | {"archive_sha256": sha256(archive)})
+    monkeypatch.setattr(audit_splits, "DEV_MANIFEST_SHA256", sha256(path))
+    with pytest.raises(ValueError, match="archive member SHA-256 mismatch"):
+        audit(train, dev, dev_manifest=path)
+
+
+@pytest.mark.parametrize(
+    "rows,reason",
+    [
+        (DEV.replace("2\tU", "1\tU"), "local_ids_different_events': 1"),
+        (DEV.replace("11/12", "11/11").replace("N1-1 N2-0", "N2-0 N1-1"), "duplicate_events': 1"),
+        (DEV.replace("11/12", "11/11").replace("N1-1 N2-0", "N2-1 N1-0"), "conflicting_labels': 1"),
+        (DEV.replace("11/12", "11/11").replace("U101", "U102"), "strict_chronology=False"),
+        (DEV.replace("N1-1", "N1"), "invalid_candidate_or_label"),
+    ],
+)
+def test_cli_stops_without_rows_or_report(tmp_path, monkeypatch, capsys, rows, reason):
+    train, dev, path = official_fixture(tmp_path, monkeypatch, dev_rows=rows)
+    output = tmp_path / "output"
+    with pytest.raises(SystemExit) as exc:
+        official_cli(monkeypatch, train, dev, path, output)
+    assert exc.value.code != 0
+    captured = capsys.readouterr()
+    assert reason in captured.err
+    assert not captured.out and "U101" not in captured.err and "U102" not in captured.err
+    assert "N1-1" not in captured.err and "Traceback" not in captured.err
+    assert not output.exists()
+
+
+def test_synthetic_mode_rejects_reference_train(tmp_path, monkeypatch):
+    train, dev, manifest = inputs(tmp_path)
+    monkeypatch.setattr(audit_splits, "TRAIN_TSV_SHA256", manifest["train"]["file_sha256"])
+    with pytest.raises(ValueError, match="train: unexpected SHA-256"):
         audit(train, dev, manifest)
