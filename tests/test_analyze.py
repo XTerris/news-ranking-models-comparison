@@ -8,6 +8,7 @@ import pytest
 from mind_pilot import post_pilot
 from mind_pilot.analyze import analyze, resampled_means, summarize
 from mind_pilot.data import write_json
+from mind_pilot.metrics import load_prediction, ndcg_at_5
 
 
 def test_user_draws_weight_impressions():
@@ -54,6 +55,9 @@ def table_path(root):
 
 def test_runner_order_and_reproducibility(run):
     report = analyze(run)
+    assert report["runner_schema_version"] == 2
+    assert report["predictions_sha256_verified"] is True
+    assert report["objectives"] == {"classifier": "binary:logistic", "ranker": "rank:ndcg"}
     assert not report["source"]["verified_official_train"]
     assert (report["impressions"], report["users"], report["repeated_users"]) == (3, 2, 1)
     assert len(report["cells"]) == 5
@@ -151,3 +155,62 @@ def test_inconsistent_metadata_users(run):
     frame.to_csv(path, sep="\t", index=False)
     with pytest.raises(ValueError, match="users"):
         analyze(run)
+
+
+def test_changed_scores_preserve_ranking_and_ndcg(run):
+    path = table_path(run).with_name("predictions.npz")
+    before = load_prediction(path)
+    with np.load(path) as arrays:
+        changed = dict(arrays)
+    changed["score"] = changed["score"] * 0.5
+    np.savez(path, **changed)
+    after = load_prediction(path)
+    assert not before.score.equals(after.score)
+    assert before.drop(columns="score").equals(after.drop(columns="score"))
+    assert before.score.rank().equals(after.score.rank())
+    assert ndcg_at_5(before)[1].equals(ndcg_at_5(after)[1])
+    with pytest.raises(ValueError, match=r"predictions\.npz.*SHA-256"):
+        analyze(run)
+
+
+@pytest.mark.parametrize("model,objective", [("ranker", "rank:pairwise"), ("classifier", "binary:hinge")])
+def test_consistent_but_wrong_objective(run, model, objective):
+    config_path = run / "config.json"
+    config = json.loads(config_path.read_text())
+    config[f"{model}_params"]["objective"] = objective
+    write_json(config_path, config)
+    summary = json.loads((run / "summary.json").read_text())
+    for cell in summary["budgets"].values():
+        path = run / cell["results"][model]
+        result = json.loads(path.read_text())
+        result["parameters"]["objective"] = objective
+        write_json(path, result)
+    with pytest.raises(ValueError, match=f"{model}.*objective"):
+        analyze(run)
+
+
+def test_legacy_requires_opt_in_and_does_not_backfill_hashes(run):
+    path = run / "summary.json"
+    summary = json.loads(path.read_text())
+    summary["schema_version"] = 1
+    write_json(path, summary)
+    for cell in summary["budgets"].values():
+        for link in cell["results"].values():
+            result = json.loads((run / link).read_text())
+            del result["predictions_sha256"]
+            write_json(run / link, result)
+    with pytest.raises(ValueError, match="--allow-legacy"):
+        analyze(run)
+    report = analyze(run, allow_legacy=True)
+    assert report["runner_schema_version"] == 1
+    assert report["predictions_sha256_verified"] is False
+    assert "predictions_sha256" not in json.loads(table_path(run).with_name("result.json").read_text())
+
+
+def test_legacy_flag_cannot_bypass_missing_hash_in_new_run(run):
+    path = table_path(run).with_name("result.json")
+    result = json.loads(path.read_text())
+    del result["predictions_sha256"]
+    write_json(path, result)
+    with pytest.raises(ValueError, match=r"predictions\.npz.*SHA-256"):
+        analyze(run, allow_legacy=True)

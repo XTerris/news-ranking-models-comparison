@@ -11,7 +11,9 @@ from .budgets import BUDGETS, ROUNDING
 from .data import TRAIN_TSV_SHA256, sha256, write_json
 from .features import FEATURES
 from .metrics import aligned_scores, load_prediction, ndcg_at_5
-from .post_pilot import MODELS
+from .post_pilot import MODELS, SCHEMA_VERSION
+
+OBJECTIVES = {"classifier": "binary:logistic", "ranker": "rank:ndcg"}
 
 
 def require(condition, message):
@@ -100,7 +102,7 @@ def read_manifest(root, cell, identity, validation_ids):
     return set(ids), pool
 
 
-def read_scores(root, result, metadata, users):
+def read_scores(root, result, metadata, users, version):
     path = root / result["per_impression"]
     table = pd.read_csv(path, sep="\t").set_index("impression_id").sort_index()
     require(table.index.equals(users.index), f"{path}: missing, extra or duplicate impression IDs")
@@ -108,14 +110,26 @@ def read_scores(root, result, metadata, users):
     values = table.ndcg_at_5.to_numpy(dtype=float)
     require(np.isfinite(values).all() and ((0 <= values) & (values <= 1)).all(), f"{path}: invalid NDCG")
     require(np.isclose(values.mean(), result["ndcg_at_5"], atol=1e-12, rtol=0), f"{path}: mean mismatch")
-    prediction = load_prediction(root / result["predictions"])
+    prediction_path = root / result["predictions"]
+    if version == SCHEMA_VERSION:
+        require(
+            result.get("predictions_sha256") == sha256(prediction_path),
+            f"{prediction_path}: missing or mismatched SHA-256",
+        )
+    prediction = load_prediction(prediction_path)
     _, scores = ndcg_at_5(aligned_scores(metadata, prediction))
     require(np.allclose(values, scores.loc[users.index], atol=1e-12, rtol=0), f"{path}: prediction mismatch")
     return values
 
 
-def load_run(root):
+def load_run(root, *, allow_legacy):
     summary = read_json(root / "summary.json")
+    version = summary["schema_version"]
+    require(version in (1, SCHEMA_VERSION), f"Unsupported schema_version: {version}")
+    require(
+        version != 1 or allow_legacy,
+        "Schema 1 lacks prediction SHA-256; use --allow-legacy for limited verification",
+    )
     info = summary["validation"]
     config = read_json(root / info["config"])
     source = read_json(root / info["source"])
@@ -130,7 +144,6 @@ def load_run(root):
         },
         "source",
     )
-    check_fields(summary, {"schema_version": 1}, "summary")
     check_fields(
         config,
         {
@@ -151,6 +164,12 @@ def load_run(root):
         },
         "validation",
     )
+    parameters = {model: config["common_params"] | config[f"{model}_params"] for model in MODELS}
+    objectives = {}
+    for model, params in parameters.items():
+        require(params["random_state"] == config["model_seed"] and "seed" not in params, "Model seed mismatch")
+        check_fields(params, {"objective": OBJECTIVES[model]}, model)
+        objectives[model] = params["objective"]
     metadata, users = validation_data(root, info)
     validation_ids = set(users.index)
     common = {
@@ -184,15 +203,13 @@ def load_run(root):
         for model, link in results.items():
             path = root / link
             result = read_json(path)
-            params = config["common_params"] | config[f"{model}_params"]
-            require(params["random_state"] == config["model_seed"] and "seed" not in params, "Model seed mismatch")
             expected = common | {k: v for k, v in cell.items() if k != "results"}
             check_fields(
                 result,
                 expected
                 | {
                     "model": model,
-                    "parameters": params,
+                    "parameters": parameters[model],
                     "features": FEATURES,
                     "train_groups": len(ids),
                     "validation_rows": len(metadata),
@@ -204,9 +221,19 @@ def load_run(root):
                 ("predictions", "predictions.npz"),
             ]:
                 require(root / result[field] == path.parent / name, f"{path}: wrong {field} link")
-            pair[model] = read_scores(root, result, metadata, users)
+            pair[model] = read_scores(root, result, metadata, users, version)
         pairs[seed, pct] = pair
-    return pairs, users.to_numpy(), source, info["git_commit"]
+    return (
+        pairs,
+        users.to_numpy(),
+        {
+            "source": source,
+            "runner_commit": info["git_commit"],
+            "runner_schema_version": version,
+            "predictions_sha256_verified": version == SCHEMA_VERSION,
+            "objectives": objectives,
+        },
+    )
 
 
 def resampled_means(sums, counts, indices):
@@ -263,18 +290,19 @@ def summarize(pairs, users):
     }
 
 
-def analyze(root):
-    pairs, users, source, commit = load_run(root)
-    return summarize(pairs, users) | {"source": source, "runner_commit": commit}
+def analyze(root, *, allow_legacy=False):
+    pairs, users, provenance = load_run(root, allow_legacy=allow_legacy)
+    return summarize(pairs, users) | provenance
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--run", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--allow-legacy", action="store_true", help="Allow schema 1 without prediction hashes")
     args = parser.parse_args()
     try:
-        report = analyze(args.run)
+        report = analyze(args.run, allow_legacy=args.allow_legacy)
     except (OSError, KeyError, ValueError, TypeError) as error:
         parser.error(f"Invalid post_pilot run: {error}")
     args.output.mkdir(parents=True, exist_ok=False)

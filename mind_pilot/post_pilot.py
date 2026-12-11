@@ -12,6 +12,7 @@ from .features import build_table, save_matrix, save_table
 from .metrics import aligned_scores, load_prediction, ndcg_at_5
 from .run import environment
 
+SCHEMA_VERSION = 2
 MODELS = ("classifier", "ranker")
 
 
@@ -33,6 +34,7 @@ def fit_pair(output, target, train_file, validation, users, worker_env, provenan
         result_file = model_dir / "result.json"
         write_json(result_file, measurement | provenance | {
             "predictions": str(prediction_file.relative_to(output)),
+            "predictions_sha256": sha256(prediction_file),
             "per_impression": str(per_impression_file.relative_to(output)),
             "ndcg_at_5": metric,
         })
@@ -120,7 +122,7 @@ def run(raw, output, config, sampling_seeds, *, allow_unverified=False):
             logical["budgets"][str(budget)] = key
 
     write_json(output / "summary.json", {
-        "schema_version": 1, "repeats": repeats, "budgets": budgets, "validation": provenance | {
+        "schema_version": SCHEMA_VERSION, "repeats": repeats, "budgets": budgets, "validation": provenance | {
             "ids": validation_ids.name, "metadata": "validation_metadata.tsv.gz",
             "impressions": len(validation), "candidates": len(validation_frame),
             "all_predictions_match_candidate_keys_and_labels": True,
