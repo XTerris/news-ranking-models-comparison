@@ -1,0 +1,36 @@
+{
+  "seed": 42,
+  "budget_fraction": 0.1,
+  "validation_start": "2019-11-14T00:00:00",
+  "min_validation_impressions": 1000,
+  "repeats": 2,
+  "score_atol": 1e-12,
+  "score_rtol": 0.0,
+  "common_params": {
+    "n_estimators": 200,
+    "max_depth": 4,
+    "learning_rate": 0.05,
+    "min_child_weight": 1.0,
+    "subsample": 1.0,
+    "colsample_bytree": 1.0,
+    "reg_alpha": 0.0,
+    "reg_lambda": 1.0,
+    "max_bin": 256,
+    "tree_method": "hist",
+    "device": "cpu",
+    "n_jobs": 4,
+    "random_state": 42
+  },
+  "classifier_params": {
+    "objective": "binary:logistic",
+    "eval_metric": "logloss"
+  },
+  "ranker_params": {
+    "objective": "rank:ndcg",
+    "eval_metric": "ndcg@5",
+    "lambdarank_pair_method": "mean",
+    "lambdarank_num_pair_per_sample": 4,
+    "lambdarank_unbiased": false,
+    "ndcg_exp_gain": true
+  }
+}

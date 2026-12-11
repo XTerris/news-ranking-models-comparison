@@ -1,0 +1,19 @@
+[project]
+name = "news-ranking-models-comparison"
+version = "0.1.0"
+description = "Reproducible CPU pilot on whole MIND-small training impressions"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+  "numpy==2.5.5",
+  "pandas==3.1.2",
+  "scikit-learn==1.10.0",
+  "xgboost==3.4.1",
+  "psutil==7.2.2",
+]
+
+[dependency-groups]
+dev = ["pytest==9.2.0"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
