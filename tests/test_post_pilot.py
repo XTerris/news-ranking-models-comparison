@@ -16,32 +16,6 @@ def read_json(path):
     return json.loads(path.read_text())
 
 
-@pytest.fixture
-def config():
-    params = read_json(Path(__file__).resolve().parents[1] / "config/pilot.json")
-    params["common_params"].update(random_state=7, n_jobs=1, n_estimators=4)
-    params.update(validation_start="2019-11-14T00:00:00", min_validation_impressions=3)
-    return params
-
-
-@pytest.fixture
-def candidates(tmp_path):
-    (tmp_path / "news.tsv").write_text("".join(
-        f"N{i}\tc{i % 2}\tsub\t{'word ' * i}\tabstract\turl\t[]\t[]\n" for i in range(1, 8)
-    ))
-    lines, records = [], []
-    for i, day in enumerate([12] * 15 + [13] * 25 + [14] * 3, 1):
-        time = datetime(2019, 11, day, 0, i % 41)
-        user = f"U{1 + i % 2}"
-        size = 2 + i % 5
-        labels = [(f"N{j + 1}", int(j == i % size)) for j in range(size)]
-        items = " ".join(f"{news}-{y}" for news, y in labels)
-        lines.append(f"{i}\t{user}\t{time:%m/%d/%Y %I:%M:%S %p}\tN7\t{items}\n")
-        records.extend((i, news, y, user, time) for news, y in labels)
-    (tmp_path / "behaviors.tsv").write_text("".join(lines))
-    return pd.DataFrame(records, columns=["qid", "news_id", "y", "user_id", "time"])
-
-
 @pytest.mark.parametrize("seeds", [[], [42, 42], [42, -1]])
 def test_invalid_seeds(tmp_path, config, seeds):
     with pytest.raises(ValueError, match="distinct nonnegative"):
