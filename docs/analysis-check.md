@@ -4,6 +4,39 @@
 
 [Задание](05-analysis-and-protocol.md) выполнено напрямую в `main` вместо двух PR. Коммиты: [анализатор и подготовка среза](https://github.com/XTerris/news-ranking-models-comparison/commit/18ab93772771882a7205fc5bb62eb5f8b2522094), [аудит, признаки и протокол](https://github.com/XTerris/news-ranking-models-comparison/commit/8ba5ce8194e204cb823672a5223e98dae9f3a0d7), [дополнительные проверки входа](https://github.com/XTerris/news-ranking-models-comparison/commit/b76c5a3e018e29faea39e8acd0c54311fd178179).
 
+## После ревью 11.12.2026
+
+[Замечания](05-review-notes.md) к `16ab199` и [исправления с тестами](https://github.com/XTerris/news-ranking-models-comparison/commit/79929b7a64e44ec641e2f48b47f6a9bb48359cd0). Результаты первоначального запуска ниже относятся к схеме 1. В новой схеме 2 runner сохраняет SHA-256 каждого `predictions.npz` в соответствующем `result.json`. Анализатор сверяет хеш перед чтением баллов и по-прежнему пересчитывает NDCG. Хеш выявляет повреждение или подмену NPZ при неизменном эталоне, но не удостоверяет подлинность всего каталога. Порядок строк TSV по-прежнему не важен.
+
+На синтетической копии до исправлений три новых теста завершились с `DID NOT RAISE ValueError`. После исправлений анализатор:
+
+- принимает новый запуск с двумя seed и четырьмя деревьями, записывает `runner_schema_version: 2` и `predictions_sha256_verified: true`;
+- отклоняет файл с `score * 0.5` и указывает путь к NPZ. Тест отдельно подтвердил изменение баллов при сохранении ключей, меток, рангов и NDCG каждого показа;
+- отклоняет `rank:pairwise` и `binary:hinge`, даже когда конфигурация согласована со всеми результатами модели. В `analysis.json` поле `objectives` содержит проверенные по итоговым параметрам цели `classifier: binary:logistic` и `ranker: rank:ndcg`. Это проверка метаданных.
+
+Фактический вывод для кода `79929b7a64e44ec641e2f48b47f6a9bb48359cd0`:
+
+```text
+$ uv sync --frozen
+Audited 17 packages in 5ms
+$ uv run --frozen pytest -q tests/test_analyze.py tests/test_post_pilot.py tests/test_audit_splits.py
+........................................................                 [100%]
+56 passed in 15.60s
+$ uv run --frozen pytest -q
+.................................................................        [100%]
+65 passed in 15.58s
+$ git diff --check
+```
+
+`git diff --check` завершился с кодом 0 без вывода. Старый `internal_smoke` без флага отклонён с сообщением `Schema 1 lacks prediction SHA-256; use --allow-legacy for limited verification`. Для чтения **только ранее сохранённого запуска схемы 1**:
+
+```bash
+uv run --frozen python -m mind_pilot.analyze --run runs/internal-smoke \
+  --output runs/legacy-review --allow-legacy
+```
+
+Все 13 полей предыдущего JSON совпали, включая контраст и границы интервала. Добавились `runner_schema_version: 1`, `predictions_sha256_verified: false` и `objectives`. Исходные хеши предсказаний для этого запуска неизвестны, задним числом их не записывали. Флаг не отключает проверку в схеме 2. Повторного обучения на MIND не было.
+
 ## Воспроизведение
 
 Запускать из корня проекта. Нужны два распакованных TSV официального train в `data/raw`. Каталоги назначения должны быть новыми. Если сохранённый запуск `post_pilot` уже есть, достаточно последней команды с его путём. Формат старого пилота не подходит.
