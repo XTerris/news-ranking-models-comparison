@@ -135,3 +135,19 @@ def test_incomplete_design(run, fault):
     write_json(path, summary)
     with pytest.raises(ValueError, match="budget|pair|shared"):
         analyze(run)
+
+
+def test_false_official_claim(run):
+    path = run / "source.json"
+    write_json(path, json.loads(path.read_text()) | {"verified_official_train": True})
+    with pytest.raises(ValueError, match="verified_official_train"):
+        analyze(run)
+
+
+def test_inconsistent_metadata_users(run):
+    path = run / "validation_metadata.tsv.gz"
+    frame = pd.read_csv(path, sep="\t")
+    frame.loc[0, "user_id"] = "U123"
+    frame.to_csv(path, sep="\t", index=False)
+    with pytest.raises(ValueError, match="users"):
+        analyze(run)

@@ -37,7 +37,8 @@ def validation_data(root, info):
     require(len(set(ids)) == len(ids) == info["impressions"] > 0, "Invalid validation IDs")
     frame = pd.read_csv(root / info["metadata"], sep="\t").sort_values(["impression_id", "news_id"])
     require(
-        len(frame) == info["candidates"]
+        pd.api.types.is_string_dtype(frame.user_id.dtype)
+        and len(frame) == info["candidates"]
         and frame.user_id.str.fullmatch(r"U[0-9]+").all()
         and not frame.user_id.isna().any(),
         "Invalid validation metadata",
@@ -61,7 +62,7 @@ def layout(summary, config):
     shared = repeats[0]["budgets"]["100"]
     expected = {shared: (None, None, 100)}
     for i, (seed, repeat) in enumerate(zip(seeds, repeats), 1):
-        check_fields(repeat, dict(repeat=i, sampling_seed=seed), "repeat")
+        check_fields(repeat, {"repeat": i, "sampling_seed": seed}, "repeat")
         links = repeat["budgets"]
         require(set(links) == {"10", "30", "100"} and links["100"] == shared, "Expected one shared 100%")
         for pct in (10, 30):
@@ -77,7 +78,7 @@ def read_manifest(root, cell, identity, validation_ids):
     require(sha256(path) == cell["manifest_sha256"], f"{path}: manifest SHA-256 mismatch")
     manifest = read_json(path)
     repeat, seed, pct = identity
-    check_fields(manifest, dict(repeat=repeat, sampling_seed=seed, budget_pct=pct), path)
+    check_fields(manifest, {"repeat": repeat, "sampling_seed": seed, "budget_pct": pct}, path)
     ids = manifest["impression_ids"]
     daily = manifest["by_day"]
     pool = {day: counts["eligible_impressions"] for day, counts in daily.items()}
@@ -85,13 +86,14 @@ def read_manifest(root, cell, identity, validation_ids):
         require(daily[day]["selected_impressions"] == (count * pct + 50) // 100, f"{path}: rounding")
     total = sum(pool.values())
     require(
-        len(set(ids)) == len(ids) == sum(d["selected_impressions"] for d in daily.values()) > 0
+        all(type(i) is int and i > 0 for i in ids)
+        and len(set(ids)) == len(ids) == sum(d["selected_impressions"] for d in daily.values()) > 0
         and validation_ids.isdisjoint(ids),
         f"{path}: invalid training IDs",
     )
     check_fields(
         manifest,
-        dict(eligible_impressions=total, selected_impressions=len(ids), actual_fraction=len(ids) / total),
+        {"eligible_impressions": total, "selected_impressions": len(ids), "actual_fraction": len(ids) / total},
         path,
     )
     check_fields(cell, {k: v for k, v in manifest.items() if k not in ("impression_ids", "by_day")}, path)
@@ -117,34 +119,36 @@ def load_run(root):
     info = summary["validation"]
     config = read_json(root / info["config"])
     source = read_json(root / info["source"])
-    verified = source["file_sha256"] == TRAIN_TSV_SHA256
+    hashes = source["file_sha256"]
+    require(hashes.keys() == TRAIN_TSV_SHA256.keys(), "Missing source SHA-256")
+    verified = hashes == TRAIN_TSV_SHA256
     check_fields(
         source,
-        dict(
-            verified_official_train=verified,
-            input="MIND-small official train" if verified else "unverified local TSVs",
-        ),
+        {
+            "verified_official_train": verified,
+            "input": "MIND-small official train" if verified else "unverified local TSVs",
+        },
         "source",
     )
-    check_fields(summary, dict(schema_version=1), "summary")
+    check_fields(summary, {"schema_version": 1}, "summary")
     check_fields(
         config,
-        dict(
-            budget_percentages=list(BUDGETS),
-            rounding=ROUNDING,
-            context_impressions=0,
-            model_seed=config["common_params"]["random_state"],
-        ),
+        {
+            "budget_percentages": list(BUDGETS),
+            "rounding": ROUNDING,
+            "context_impressions": 0,
+            "model_seed": config["common_params"]["random_state"],
+        },
         "config",
     )
     check_fields(
         info,
-        dict(
-            model_seed=config["model_seed"],
-            verified_official_train=verified,
-            git_commit=read_json(root / info["environment"])["git_commit"],
-            all_predictions_match_candidate_keys_and_labels=True,
-        ),
+        {
+            "model_seed": config["model_seed"],
+            "verified_official_train": verified,
+            "git_commit": read_json(root / info["environment"])["git_commit"],
+            "all_predictions_match_candidate_keys_and_labels": True,
+        },
         "validation",
     )
     metadata, users = validation_data(root, info)
@@ -186,13 +190,13 @@ def load_run(root):
             check_fields(
                 result,
                 expected
-                | dict(
-                    model=model,
-                    parameters=params,
-                    features=FEATURES,
-                    train_groups=len(ids),
-                    validation_rows=len(metadata),
-                ),
+                | {
+                    "model": model,
+                    "parameters": params,
+                    "features": FEATURES,
+                    "train_groups": len(ids),
+                    "validation_rows": len(metadata),
+                },
                 path,
             )
             for field, name in [
@@ -244,24 +248,24 @@ def summarize(pairs, users):
     difference = full.mean() - small.mean(axis=1).mean()
     require(np.allclose(contrast.mean(), [by_seed.mean(), difference], atol=1e-12, rtol=0), "Contrast mismatch")
     counts = np.unique(users, return_counts=True)[1]
-    return dict(
-        cells=cells,
-        impressions=len(users),
-        users=len(counts),
-        repeated_users=int((counts > 1).sum()),
-        C=contrast.mean(),
-        C_by_seed=dict(zip(seeds, by_seed)),
-        C_min=by_seed.min(),
-        C_max=by_seed.max(),
-        mean_C_s=by_seed.mean(),
-        delta_difference=difference,
-        conditional_ci95=interval(contrast, users),
-    )
+    return {
+        "cells": cells,
+        "impressions": len(users),
+        "users": len(counts),
+        "repeated_users": int((counts > 1).sum()),
+        "C": contrast.mean(),
+        "C_by_seed": dict(zip(seeds, by_seed)),
+        "C_min": by_seed.min(),
+        "C_max": by_seed.max(),
+        "mean_C_s": by_seed.mean(),
+        "delta_difference": difference,
+        "conditional_ci95": interval(contrast, users),
+    }
 
 
 def analyze(root):
     pairs, users, source, commit = load_run(root)
-    return summarize(pairs, users) | dict(source=source, runner_commit=commit)
+    return summarize(pairs, users) | {"source": source, "runner_commit": commit}
 
 
 def main():
