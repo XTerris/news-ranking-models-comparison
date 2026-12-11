@@ -20,7 +20,12 @@ dist/
 /runs/
 /work/
 /outputs/
+
+# MIND-small archives and extracted dataset directories at any depth
 *.zip
+MINDsmall*/
+MIND-small/
+mind-small/
 *.npz
 *.npy
 *.ubj
