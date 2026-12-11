@@ -1,3 +1,4 @@
+import re
 from collections import Counter
 
 import numpy as np
@@ -39,3 +40,20 @@ def save_matrix(path, matrix, frame):
 def save_table(directory, name, matrix, frame):
     save_matrix(directory / f"{name}.npz", matrix, frame)
     frame.to_csv(directory / f"{name}_metadata.tsv.gz", sep="\t", index=False)
+
+
+def build_sensitivity_table(rows, news):
+    """Append title vs supplied history Jaccard without fitting a vocabulary."""
+    def tokens(news_id):
+        if news_id not in news:
+            return set()
+        return set(re.findall(r"[^\W_]+", news[news_id].title.casefold()))
+
+    matrix, frame = build_table(rows, news)
+    histories = {row.impression_id: set().union(*(tokens(n) for n in row.history)) for row in rows}
+    similarities = []
+    for row in frame.itertuples():
+        candidate = tokens(row.news_id)
+        history = histories[row.impression_id]
+        similarities.append(len(candidate & history) / max(1, len(candidate | history)))
+    return np.column_stack((matrix, np.asarray(similarities, dtype=np.float32))), frame

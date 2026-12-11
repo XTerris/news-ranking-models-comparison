@@ -7,7 +7,7 @@ import pandas as pd
 import pytest
 
 from mind_pilot.data import Impression, News, parse_impression, read_behaviors, split_and_sample
-from mind_pilot.features import FEATURES, build_table, save_table
+from mind_pilot.features import FEATURES, build_sensitivity_table, build_table, save_table
 from mind_pilot.metrics import aligned_scores, ndcg_at_5, tie_key
 
 
@@ -97,3 +97,18 @@ def test_features_empty_unknown_and_future_append(tmp_path):
         assert saved["qid"].tolist() == [10, 10, 20, 20]
         assert saved["y"].tolist() == [1, 0, 1, 0]
         assert saved["group_sizes"].tolist() == [2, 2]
+
+
+def test_text_sensitivity_preserves_candidates_and_past_features():
+    news = {'N1': News('a', 'One TWO two'), 'N2': News('a', 'two-three!'), 'N3': News('b', '')}
+    rows = [impression(), impression(2, history=())]
+    base, frame = build_table(rows, news)
+    extended, extended_frame = build_sensitivity_table(rows, news)
+    assert frame.equals(extended_frame)
+    np.testing.assert_array_equal(base, extended[:, :4])
+    np.testing.assert_allclose(extended[:, 4], [1 / 3, 0, 0, 0])
+    later = replace(impression(3, day=11), candidates=('N4', 'N1'))
+    for build, expected in [(build_table, base), (build_sensitivity_table, extended)]:
+        matrix, combined = build(rows + [later], news | {'N4': News('a', 'three')})
+        assert combined.iloc[:len(frame)].equals(frame)
+        np.testing.assert_array_equal(matrix[:len(frame)], expected)
