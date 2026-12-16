@@ -1,6 +1,6 @@
-# Структурный аудит двух входов
+# Two-input structural audit
 
-До отдельного разрешения допустимы только искусственные файлы. [Тесты](../tests/test_audit_splits.py) создают обе директории и отдельный манифест, проверяют CLI и отказы: `uv run --frozen pytest -q tests/test_audit_splits.py`. Ручной вызов для заранее подготовленной синтетической пары:
+Use only synthetic files pending separate permission. The [tests](../tests/test_audit_splits.py) generate both directories and a separate manifest, then exercise the CLI and failure paths with `uv run --frozen pytest -q tests/test_audit_splits.py`. To run on a prepared synthetic pair, use
 
 ```bash
 uv run --frozen python -m mind_pilot.audit_splits \
@@ -8,7 +8,7 @@ uv run --frozen python -m mind_pilot.audit_splits \
   --manifest runs/toy/manifest.json --output runs/toy-audit
 ```
 
-В каждой директории нужны `news.tsv` и `behaviors.tsv` формата MIND. Пример структуры манифеста (заменить заполнители заранее зафиксированными SHA-256 из генератора):
+Each directory needs MIND-format `news.tsv` and `behaviors.tsv`. Replace the manifest placeholders with SHA-256 references recorded by the generator in advance.
 
 ```json
 {
@@ -17,26 +17,26 @@ uv run --frozen python -m mind_pilot.audit_splits \
 }
 ```
 
-Этот манифест предназначен только для синтетических входов. Для [официального режима](dev-audit-preparation.md) нужен отдельный, заранее проверенный эталон dev. Режимы взаимоисключающие. Аудит не подменяет `post_pilot --raw`, не обучает модели и не считает качество.
+This manifest covers synthetic inputs only. [Official mode](dev-audit-preparation.md) requires a separately verified dev reference. The modes are mutually exclusive. The audit leaves `post_pilot --raw` intact and performs neither training nor scoring.
 
-## Шаблон для заполнения по audit.json или причине остановки
+## Template for audit.json or a stopping reason
 
-Дата, ответственный, SHA кода, источник и версия каждой роли: …
+Date, owner, code SHA, source and version for each role …
 
-| Показатель | train | dev |
+| Measure | train | dev |
 |---|---|---|
 | SHA-256 news.tsv / behaviors.tsv | … | … |
-| Время первого и последнего события по часам источника | … | … |
-| Число новостей / пользователей / показов | … | … |
-| Число пригодных групп / исключённых строк | … | … |
-| Исключения по причинам (могут пересекаться) | … | … |
-| Пропуски меток / дубли номеров, кандидатов, событий | … | … |
-| Ссылки на новости и пропуски отдельно для кандидатов и истории | … | … |
+| First and last timestamps in source time | … | … |
+| Articles / users / impressions | … | … |
+| Eligible groups / excluded rows | … | … |
+| Exclusions by reason (may overlap) | … | … |
+| Missing labels / duplicate IDs, candidates, events | … | … |
+| Article references and missing entries separately for candidates and history | … | … |
 
-- Строгое `max(train) < min(dev)`: …
-- Общие пользователи / новости / конфликты полных метаданных: …
-- Общие локальные номера / из них разные события: …
-- Совпавшие события независимо от номера / из них с разными метками: …
-- Итог: проверка пройдена либо остановлена по причине … Неизмеренные величины пометить «не проверено». Решение о пригодности и ответственный: …
+- Strict `max(train) < min(dev)` …
+- Shared users / articles / full metadata conflicts …
+- Shared local numbers / how many refer to distinct events …
+- Matching events regardless of number / how many differ in labels …
+- Outcome and stopping reason if applicable … Mark unmeasured values “unchecked.” Record suitability decision and owner …
 
-Идентичность события задают пользователь, время, упорядоченная история и отсортированный состав кандидатов. Метки сопоставляем отдельно по кандидатам. Совпадение только пользователей или новостей допустимо. Совпадение номера требует разбора даже у разных событий. Префикс роли не устраняет утечку. При отказе модуль сообщает причину и не выдаёт успешный отчёт. Публиковать только агрегаты.
+Event identity comprises user, timestamp, ordered history and sorted candidates. Compare labels separately by candidate. Shared users or articles are acceptable. Investigate matching numbers even for distinct events. Role prefixes cannot prevent leakage. On failure the module reports the reason and withholds a success report. Publish aggregates only.

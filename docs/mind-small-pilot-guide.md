@@ -1,129 +1,56 @@
-# Пилот на MIND-small: один бюджет, две модели
+# MIND-small pilot with one budget and two models
 
-## Цель и границы
+## Purpose and scope
 
-Цель пилота — проверить весь путь от загрузки данных до воспроизводимой оценки
-двух моделей на одних и тех же показах. Победа ранжировщика не нужна. Пилот
-не проверяет, как разрыв между моделями меняется с бюджетом: для этого позже
-понадобятся несколько бюджетов и повторы.
+Verify the entire pipeline from data download through reproducible evaluation of both models on identical impressions. Either model may score higher. Estimating how the gap changes requires multiple budgets and repeats beyond this pilot.
 
-- **Данные:** только официальный `MIND-small train`. Официальный `dev`
-  не использовать для обучения, настройки, оценки пилота или выбора дизайна.
-- **Бюджет:** 10% пригодных обучающих показов после выделения валидации,
-  контекста (если нужен) и фильтрации. Показ — весь список кандидатов со всеми
-  метками, а не одна строка кандидата.
-- **Модели:** `XGBClassifier(objective="binary:logistic")` и
-  `XGBRanker(objective="rank:ndcg")`, обе на CPU. Обучение выполнять локально.
-- **Оценка:** NDCG@5 на общей поздней валидации из `train`. CatBoost, второй набор,
-  бюджеты 30% и 100% и большой подбор параметров отложить.
+- **Data.** Use only official `MIND-small train`. Exclude official `dev` from training, tuning, pilot evaluation and design selection.
+- **Budget.** Use 10% of eligible training impressions after separating validation and any context and applying filters. Retain the entire candidate list with labels for each impression.
+- **Models.** Train `XGBClassifier(objective="binary:logistic")` and `XGBRanker(objective="rank:ndcg")` locally on CPU.
+- **Evaluation.** Compute NDCG@5 on a common late validation period within `train`. Defer CatBoost, a second dataset, 30% and 100% budgets and extensive tuning.
 
-## 1. Загрузить данные и проверить формат
+## 1. Download data and verify the format
 
-1. Скачать `MINDsmall_train.zip` со [страницы MIND](https://msnews.github.io/).
-   Записать источник и, по возможности, SHA-256 архива.
-2. Прочитать `behaviors.tsv`: ID показа, ID пользователя, время, история кликов,
-   кандидаты с метками `0`/`1`. Прочитать `news.tsv`: ID новости, рубрика,
-   заголовок и другие поля. См.
-   [описание формата](https://learn.microsoft.com/en-us/azure/open-datasets/dataset-microsoft-news).
-3. Проверить диапазон времени, число строк, уникальность ID показов, повтор
-   кандидатов внутри показа, корректность меток, пропуски и долю ID новостей
-   без соответствия в `news.tsv`. Различать пустую историю (допустима) и битую
-   запись. Для пилота пригоден показ с минимум одним кликом и одним некликом;
-   если показ нельзя корректно разобрать, исключить его целиком и записать
-   причину. Не выбрасывать отдельные размеченные позиции ради упрощения.
+1. Download `MINDsmall_train.zip` from the [MIND page](https://msnews.github.io/). Record the source and archive SHA-256 if possible.
+2. Read `behaviors.tsv` for impression ID, user ID, timestamp, click history and candidates labeled `0`/`1`. Read `news.tsv` for article ID, category, title and other fields. See the [format description](https://learn.microsoft.com/en-us/azure/open-datasets/dataset-microsoft-news).
+3. Check time range, row count, unique impression IDs, repeated candidates within impressions, valid labels, missing values and the fraction of article IDs missing from `news.tsv`. Distinguish valid empty histories from malformed records. Require a click and a non-click. If parsing fails, exclude the entire impression and record the reason. Never discard individual labeled positions for convenience.
 
-## 2. Разбить по времени и выбрать 10%
+## 2. Split by time and select 10%
 
-1. Сделать позднюю непрерывную валидацию внутри `train`. Для первого запуска
-   можно взять последний полный календарный день, если в нём достаточно
-   пригодных показов. Проверить строгое условие
-   `max(time_train) < min(time_val)` и отсутствие общих ID показов. Повтор
-   пользователя между периодами допустим: пилот не про новых пользователей.
-2. Если признаки требуют отдельного контекста, выделить его до выборки 10%
-   и не включать его показы в обучение или валидацию. Из оставшегося раннего
-   пула выбрать примерно 10% пригодных показов без возвращения, сохраняя доли
-   календарных дней. Записать правило округления и фактическую долю.
-   Использовать фиксированный `seed`, например `42`, и стабильный порядок ID
-   до выборки.
-3. Сохранить списки ID выбранных обучающих и всех пригодных валидационных
-   показов. Записать границу по времени, числа пользователей, показов,
-   кандидатов и кликов для каждого среза. Обе модели получают эти же списки.
+1. Reserve a contiguous late validation period within `train`. The last full calendar day is suitable for the first run if it has enough eligible impressions. Require `max(time_train) < min(time_val)` and disjoint impression IDs. Users may recur because the pilot does not target new users.
+2. If features require separate context, reserve it before sampling and exclude it from training and validation. Draw approximately 10% of the remaining eligible early impressions without replacement, preserving calendar-day proportions. Record rounding and actual fraction. Fix `seed`, for example `42`, and order IDs consistently before sampling.
+3. Save IDs of selected training impressions and all eligible validation impressions. Record the time boundary and user, impression, candidate and click counts per split. Both models receive the same lists.
 
-## 3. Собрать одну таблицу признаков
+## 3. Build one feature table
 
-Одна строка — кандидат в показе. Хранить `impression_id`, `user_id`, `news_id`,
-время и метку отдельно от входных признаков. Для первого прогона достаточно
-компактных признаков: например, длина заголовка, размер доступной истории
-и доля новостей той же рубрики в истории пользователя. Задать явное правило
-для пустой истории и неизвестной рубрики.
+Use one row per candidate per impression. Store `impression_id`, `user_id`, `news_id`, timestamp and label separately from model inputs. Start with compact features such as title length, available history length and the share of history articles in the candidate's category. Specify rules for empty histories and unknown categories.
 
-Не использовать метку, место в исходном списке, сырые ID или статистики
-из будущего как признаки. Использовать только историю, доступную к моменту
-показа. TF-IDF и популярность можно отложить: если включаете их уже сейчас,
-словарь обучайте на фиксированном раннем контексте, а популярность считайте
-по отдельному потоку событий строго до времени каждого показа.
-Не пересчитывайте признаки по выбранным 10%. Проверка утечки: добавление
-будущих событий не меняет признаки уже обработанных показов.
+Exclude labels, original positions, raw IDs and future statistics. Use only history available at display time. TF-IDF and popularity can wait. If included, fit the vocabulary on fixed early context and compute popularity from a separate event stream strictly preceding each impression. Never recompute features from the selected 10%. Test for leakage by adding future events and checking that earlier features remain unchanged.
 
-## 4. Обучить пару на CPU
+## 4. Train both models on CPU
 
-- Зафиксировать версии Python и XGBoost, `random_state`, число потоков, способ
-  построения деревьев и общие параметры деревьев: например, `n_estimators`,
-  `max_depth`, `learning_rate`. Выбрать их до просмотра результата пилота.
-  Для первого прогона проще использовать фиксированное число деревьев
-  без ранней остановки и перебора параметров.
-- `XGBClassifier`: обучить на строках кандидатов. Для сортировки взять
-  `predict_proba(X_val)[:, 1]`.
-- `XGBRanker`: использовать те же строки и метки, но передать группы показов.
-  При `qid` упорядочить обучающие строки по числовому ID группы так, чтобы
-  все строки показа шли подряд, а `qid` не убывал. Проверить длины групп
-  и соответствие строк меткам; `qid` не включать в признаки. Для сортировки
-  взять `predict(X_val)`. Сохранить параметры построения пар, если они заданы.
-  `ndcg@5` как метрика сама по себе не задаёт цель оптимизации только первых
-  пяти позиций.
+- Before examining pilot results, fix Python and XGBoost versions, `random_state`, thread count, tree construction method and common settings such as `n_estimators`, `max_depth` and `learning_rate`. A fixed tree count without early stopping or parameter search simplifies the first run.
+- Train `XGBClassifier` on candidate rows and sort by `predict_proba(X_val)[:, 1]`.
+- Train `XGBRanker` on identical rows and labels with impression groups. For `qid`, sort by numeric group ID to keep every impression contiguous and `qid` nondecreasing. Verify group lengths and label alignment. Keep `qid` outside the features. Sort by `predict(X_val)` and save pair construction settings where specified. The metric `ndcg@5` alone does not restrict optimization to the first five ranks.
 
-## 5. Посчитать общую NDCG@5 и проверить повторяемость
+## 5. Compute shared NDCG@5 and verify repeatability
 
-1. Привязать оба набора баллов к ключу `(impression_id, news_id)`. Проверить,
-   что наборы кандидатов и меток совпадают и что баллы конечны. Внутри показа
-   отсортировать по убыванию балла. При равенстве использовать общий
-   фиксированный псевдослучайный ключ от ID показа и новости, независимый
-   от метки (например, SHA-256 от однозначно закодированной пары ID,
-   а не встроенный `hash()` Python).
-2. Для каждого показа взять до пяти первых кандидатов и вычислить
-   `DCG@5 = sum(y_k / log2(k+1))`, где `k` начинается с 1. Разделить
-   на `IDCG@5` для тех же кандидатов в идеальном порядке. Усреднить NDCG@5
-   по показам, не по кандидатам и не по пользователям. Проверить
-   на игрушечном примере: при одном клике на первом месте результат `1`,
-   на втором — `1/log2(3)`.
-3. Записать NDCG@5 каждой модели и разницу `NDCG@5_rank − NDCG@5_cls`.
-   Это диагностика на валидации, не итоговый результат статьи. Повторить
-   запуск с теми же данными, параметрами, `seed` и числом потоков. Проверить
-   совпадение ID выборок и метрик; если баллы не совпадают побитово, записать
-   расхождение и используемый численный допуск.
-4. Записать модель CPU, RAM, число потоков, время обучения и пиковую память
-   каждой модели. Для сравнимых замеров запускать модели в отдельных
-   процессах с одинаковым способом измерения. Указать, входит ли загрузка
-   признаков в замер. Время подготовки признаков записать отдельно.
+1. Associate both score arrays with `(impression_id, news_id)`. Verify matching candidates and labels and finite scores. Within impressions sort by decreasing score. Resolve ties using a shared deterministic pseudorandom key independent of labels, such as SHA-256 of an unambiguously encoded impression and article ID pair. Avoid Python's built-in `hash()`.
+2. For up to five leading candidates per impression compute `DCG@5 = sum(y_k / log2(k+1))` with `k` starting at 1. Divide by `IDCG@5` for the same candidates in ideal order. Average NDCG@5 over impressions. Test a single click at rank one (expected `1`) and rank two (expected `1/log2(3)`).
+3. Record both NDCG@5 values and `NDCG@5_rank − NDCG@5_cls` as validation diagnostics only. Repeat with identical data, settings, `seed` and thread count. Check that sample IDs and metrics agree. Document any score differences from bitwise equality and the numeric tolerance.
+4. Record CPU, RAM, thread count, training time and peak memory per model. Use separate processes and identical measurement procedures. State whether timing includes feature loading. Measure feature preparation separately.
 
-## Что сохранить
+## Artifacts to retain
 
-- Команду запуска, версию кода и конфигурацию: границу времени, `seed`,
-  версии библиотек, список признаков и параметры обеих моделей.
-- Списки ID обучающей и валидационной выборок и отчёт аудита: размеры срезов,
-  фактическую долю бюджета и причины исключений.
-- Короткий отчёт: две NDCG@5, разница, проверка повтора, время и пиковая память.
-  Предсказания по кандидатам можно сохранить локально для сверки; исходные
-  пользовательские журналы не выкладывать в публичный репозиторий.
+- Command, code version and configuration including time boundary, `seed`, library versions, feature list and both models' settings.
+- Training and validation IDs and audit report with split sizes, actual fraction and exclusion reasons.
+- Short report with both scores, difference, repeatability check, timing and peak memory. Keep candidate predictions local for verification and raw user logs outside public Git.
 
-**Критерий готовности:** обе модели воспроизводимо обучаются на одной 10%-й
-выборке целых показов и оцениваются одним расчётом NDCG@5 на общей поздней
-валидации. Официальный `dev` не использован. Знак разницы не влияет на успех
-пилота.
+**Acceptance** requires reproducible training on one shared 10% sample of complete impressions and a common NDCG@5 calculation on the same late validation split. Official `dev` remains unused. The sign of the difference has no bearing on acceptance.
 
-## Запуск реализации в этом репозитории
+## Running this implementation
 
-Из корня репозитория:
+From the repository root, run
 
 ```bash
 uv sync --frozen
@@ -131,15 +58,8 @@ uv run --frozen pytest -q
 uv run --frozen python -m mind_pilot.run --output runs/pilot
 ```
 
-Настройки закреплены в [config/pilot.json](../config/pilot.json), версии
-зависимостей — в [uv.lock](../uv.lock). Один запуск команды выполняет два полных
-повтора пилота. Существующий каталог результата не перезаписывается;
-при повторном запуске укажите новый `--output`.
+[config/pilot.json](../config/pilot.json) fixes settings and [uv.lock](../uv.lock) pins dependencies. One command performs two complete repeats. Existing output directories are protected. Supply a new `--output` for each invocation.
 
-Данные сохраняются локально в `data/raw/`, полные артефакты — в `runs/`.
-Архивы `*.zip`, эти каталоги и отдельные распакованные каталоги MIND-small
-исключены через [.gitignore](../.gitignore). Официальный `dev` загрузчик
-не скачивает. Использованное зеркало, SHA-256 и причина выбора источника
-записаны в [source.json](../results/mind-small-10pct/source.json).
+Data stay local in `data/raw/` and complete artifacts in `runs/`. The [.gitignore rules](../.gitignore) exclude `*.zip` archives, these directories and separately extracted MIND-small directories. The downloader skips official `dev`. See [source.json](../results/mind-small-10pct/source.json) for the mirror, SHA-256 and rationale.
 
-Итог выполненного пилота: [отчёт и результаты](../results/mind-small-10pct/README.md).
+See the completed [pilot report and results](../results/mind-small-10pct/README.md).

@@ -1,28 +1,28 @@
-# 05. Проверить статистический анализ и подготовить протокол к утверждению
+# 05. Verify statistical analysis and prepare the protocol for approval
 
-База: [main, 09ba44d](https://github.com/XTerris/news-ranking-models-comparison/tree/09ba44dc6bb5ca8d61eb4d8ac8cefba1880757f3). Предыдущий шаг принят для внутренней валидации. Не повторять пилот и обзор. Не запускать основную сетку, не скачивать и не читать официальный `dev` на этом этапе.
+Base [main, 09ba44d](https://github.com/XTerris/news-ranking-models-comparison/tree/09ba44dc6bb5ca8d61eb4d8ac8cefba1880757f3). The previous step passed internal validation acceptance. Skip the pilot and review. Defer the main grid and any download or reading of official `dev`.
 
-**Результат:** два PR. Первый добавляет воспроизводимый анализ уже сохранённых предсказаний. Второй фиксирует научные решения и готовит отдельный вход для финальной оценки на синтетике. Оба PR можно начать параллельно.
+**Deliverables.** Two PRs can proceed in parallel. The first adds reproducible analysis of saved predictions. The second records scientific decisions and prepares a separate evaluation input using synthetic data.
 
-## Что принято и что ещё не доказано
+## Accepted work and remaining questions
 
-[Отчёт](https://github.com/XTerris/news-ranking-models-comparison/blob/09ba44d/docs/runner-acceptance-report.md) сообщает о 15 пройденных тестах. В `tests/test_budgets.py` проверяются дневные множества ID. В `tests/test_post_pilot.py` проверяются матрицы, реальные вызовы worker, общий полный бюджет и расчёт контраста. Это закрывает задание 04 по runner. Вспомогательная функция `contrast` в тесте не заменяет модуль анализа. Синтетический результат не предсказывает эффект на MIND.
+The [report](https://github.com/XTerris/news-ranking-models-comparison/blob/09ba44d/docs/runner-acceptance-report.md) records 15 passing tests. `tests/test_budgets.py` verifies daily ID sets. `tests/test_post_pilot.py` checks matrices, actual worker calls, the shared full budget and contrast calculation. This completes runner assignment 04. The test helper `contrast` leaves a dedicated analysis module to implement. Synthetic results cannot predict the MIND effect.
 
-[Оценка новизны](https://github.com/XTerris/news-ranking-models-comparison/blob/09ba44d/docs/novelty-assessment.md) обосновывает узкий эмпирический вопрос. Сравнение при разных объёмах уже встречается в литературе. Вклад проекта — парная оценка изменения разрыва при равных бюджетах целых показов. Не заявлять первенство. Уточнить формулировку: «Как изменяется разрыв NDCG@5 между двумя фиксированными конфигурациями XGBoost при увеличении числа размеченных показов?» Изменение разрыва и смена лидера — разные выводы.
+The [novelty assessment](https://github.com/XTerris/news-ranking-models-comparison/blob/09ba44d/docs/novelty-assessment.md) supports a narrow empirical question. Prior work has already varied training size. This project estimates the paired gap change at equal budgets of complete impressions without claiming priority. How does the NDCG@5 gap between two fixed XGBoost configurations change with the number of labeled impressions? A change in magnitude need not reverse method ordering.
 
-## PR A. Анализ сохранённого запуска
+## PR A. Analyze a saved run
 
-Создать `mind_pilot/analyze.py`, `tests/test_analyze.py` и инструкцию запуска. Не изменять расчёт NDCG и обучение. Работать с форматом `mind_pilot.post_pilot`, не с отчётом старого пилота.
+Create `mind_pilot/analyze.py`, `tests/test_analyze.py` and instructions. Preserve NDCG and training. Read the `mind_pilot.post_pilot` format instead of the earlier pilot report.
 
-### 1. Вход и проверки
+### 1. Inputs and validation
 
-- Читать `summary.json`, конфигурацию, манифесты, оба `result.json` и `ndcg_per_impression.tsv.gz` по ссылкам. Не искать результаты по шаблону каталогов. Проверить SHA-256 манифестов, seed, модели, бюджеты и общую валидацию. Требовать единственную физическую точку 100% и полный набор пар на 10% и 30%.
-- Сверить ID с `validation_ids.txt`, пользователей с метаданными, средние NDCG@5 с `result.json` (`atol=1e-12`, `rtol=0`). В каждой таблице ровно одна строка на показ, значения конечны и лежат в [0, 1]. При пропуске, дубле, расхождении пользователя или подмене файла завершать работу с объяснением. Не терять строки через `inner join`.
-- Соединять по `impression_id`, не по `user_id`. Зафиксировать порядок показов, пользователей и seed до вычислений. Не считать непроверенные входы официальными. Сохранять статус источника в отчёте.
+- Follow references to `summary.json`, configuration, manifests, both `result.json` and `ndcg_per_impression.tsv.gz`. Avoid directory pattern matching. Verify manifest SHA-256 hashes, seeds, models, budgets and shared validation. Require one physical 100% point and complete pairs at 10% and 30%.
+- Match IDs to `validation_ids.txt`, users to metadata and mean NDCG@5 to `result.json` (`atol=1e-12`, `rtol=0`). Require one row per impression and finite values in [0, 1]. Explain failures for omissions, duplicates, user mismatches or substituted files. Never drop rows silently via `inner join`.
+- Join by `impression_id` instead of `user_id`. Fix impression, user and seed ordering before calculation. Report source verification status and avoid labeling unverified inputs official.
 
-### 2. Расчёт
+### 2. Calculation
 
-Для показа `i` и seed `s` определить `d_i,s(b) = NDCG@5_rank − NDCG@5_cls`. На полном пуле есть одно `d_i(100)`.
+For impression `i` and seed `s` define `d_i,s(b) = NDCG@5_rank − NDCG@5_cls`. The full pool has one `d_i(100)`.
 
 ```text
 c_i = d_i(100) − mean_s d_i,s(10)
@@ -30,17 +30,17 @@ C   = mean_i c_i
 C_s = mean_i [d_i(100) − d_i,s(10)]
 ```
 
-Проверить `C = mean_s C_s = Δ(100) − mean_s Δ_s(10)` с абсолютным допуском `1e-12`. Показать NDCG обеих моделей, Δ на каждом бюджете, отдельные `C_s`, минимум и максимум. Не считать общий полный пул пятью репликами. 30% — описание формы кривой, не независимый подтверждающий тест.
+Check `C = mean_s C_s = Δ(100) − mean_s Δ_s(10)` with absolute tolerance `1e-12`. Report both NDCG scores, Δ at each budget, individual `C_s` and their range. The full pool counts once. The 30% point describes curve shape without another confirmatory test.
 
-**Парный кластерный бутстрэп.** Следовать предложению из `docs/03-main-experiment-protocol.md`: `numpy.random.default_rng(20261211)`, 10 000 повторов. Для каждого пользователя хранить `S_u = sum(c_i)` и `N_u = число показов`. В каждом повторе выбрать с возвращением U пользователей из U. Для выпавшего списка с повторами считать `sum(S_u) / sum(N_u)`. Не усреднять пользовательские средние. Не выбирать пользователей независимо для моделей или бюджетов. Генерировать выборки порциями, не хранить все индексы сразу. Интервал — `np.quantile(values, [0.025, 0.975], method='linear')`. Он отражает неопределённость оценочной выборки при фиксированных обученных моделях, а не все источники вариативности.
+**Paired cluster bootstrap.** Follow `docs/03-main-experiment-protocol.md` with `numpy.random.default_rng(20261211)` and 10,000 replicates. Store `S_u = sum(c_i)` and `N_u = impression count` per user. Draw U users from U with replacement per replicate. Compute `sum(S_u) / sum(N_u)` with multiplicity, weighting each impression equally. Share draws across models and budgets. Generate batches to avoid storing all indices. Interval `np.quantile(values, [0.025, 0.975], method='linear')` captures evaluation uncertainty conditional on fixed models.
 
-### 3. Обязательные тесты
+### 3. Required tests
 
-- Пользователь A имеет два показа с `c_i = 0.1, 0.3`, B — один с `c_i = −0.1`. Ожидается `C = 0.1`, а не `0.05`. Для выборок AA, AB, BA, BB ожидать соответственно `0.2, 0.1, 0.1, −0.1`. Проверить на явно заданных индексах, без случайного допуска.
-- Проверить два разных seed, один общий полный пул, отрицательный контраст, нулевой контраст и случай `C > 0`, когда обе Δ отрицательны. Перестановка строк не меняет результат. При одинаковом seed границы воспроизводятся.
-- Отдельно проверить отказ при повреждённых входах из пункта 1. Добавить сквозной тест, где новый модуль читает настоящий синтетический вывод runner. Переиспользовать фикстуру, не копировать расчёт анализатора в тест.
+- User A has two impressions with `c_i = 0.1, 0.3` and B has one with `c_i = −0.1`. Expect `C = 0.1` instead of `0.05`. For AA, AB, BA and BB expect `0.2, 0.1, 0.1, −0.1` respectively. Supply explicit indices for exact checks.
+- Test two seeds, one shared full pool, negative and zero contrasts and `C > 0` with two negative gaps. Row order must have no effect. Interval limits must reproduce for the same seed.
+- Test rejection of each corrupted input in section 1. Add an end-to-end test reading actual synthetic runner output. Reuse fixtures without duplicating analysis logic.
 
-### 4. Внутренняя проверка, без полной сетки
+### 4. Internal check without the full grid
 
 ```bash
 uv sync --frozen
@@ -49,42 +49,42 @@ uv run --frozen pytest -q
 git diff --check
 ```
 
-После синтетики проверить работу с реальными данными **только внутри официального train**. Предпочтительный вариант: на поздних показах взять ограниченный детерминированный срез и небольшой ранний пул. Например, первые 200 пригодных показов каждого раннего дня и первые 500 поздних по `(time, impression_id)`. Сначала проверить хеши исходных TSV. Зафиксировать границу, правила отбора, число пользователей и хеши среза. Проверить наличие пользователей с несколькими показами; если их нет, это отметить. Сократить число деревьев до 4, оставить два seed 42 и 43. Не менять `config/pilot.json`. Для производного среза разрешён `--allow-unverified-input` только при сохранённой связи с проверенным train. Результат пометить `internal_smoke`, не использовать для выбора дизайна. Не проводить обучение на всём раннем пуле.
+After synthetic tests use real data **only within official train**. Prefer a deterministic small slice, for example the first 200 eligible impressions per early day and the first 500 later impressions by `(time, impression_id)`. Verify original TSV hashes first. Record the boundary, selection rules, user counts and slice hashes. Check for users with multiple impressions and document any absence. Use four trees and seeds 42 and 43. Preserve `config/pilot.json`. Allow `--allow-unverified-input` only for a slice traceable to verified train. Label results `internal_smoke` and exclude them from design decisions. Avoid training on the full early pool.
 
-Предлагаемый интерфейс нового модуля, который нужно реализовать и документировать:
+Implement and document the proposed interface.
 
 ```bash
 uv run --frozen python -m mind_pilot.analyze --run runs/internal-smoke --output runs/internal-analysis
 ```
 
-В `docs/analysis-check.md` приложить команды подготовки среза, запуска runner и анализатора, SHA, результаты тестов, числа показов и пользователей, проверку равенства формул, длительность и расход памяти при наличии замеров. Опубликовать только агрегаты. Если train недоступен, явно оставить внутреннюю проверку незакрытой.
+Include slice creation, runner and analyzer commands, SHA, test results, impression and user counts, formula agreement and available time and memory measurements in `docs/analysis-check.md`. Publish aggregates only. Leave internal verification open if train is unavailable.
 
-## PR Б. Научные решения и отдельный вход оценки
+## PR B. Scientific decisions and independent evaluation input
 
-### 1. Привести черновик к одной версии
+### 1. Consolidate the proposal
 
-Обновить [протокол](https://github.com/XTerris/news-ranking-models-comparison/blob/09ba44d/docs/03-main-experiment-protocol.md). Отделить историческое задание от принятых решений. Не смешивать «утвердить ε» и «эквивалентность не проверяем». Рекомендация: без внешнего обоснования ε не проводить проверку эквивалентности. Интервал, включающий ноль, не доказывает отсутствия эффекта.
+Update the [protocol](https://github.com/XTerris/news-ranking-models-comparison/blob/09ba44d/docs/03-main-experiment-protocol.md), separating historical instructions from decisions. Resolve conflicting instructions on ε. Without external justification for ε, omit equivalence testing. An interval containing zero cannot establish absence of an effect.
 
-На согласование преподавателю вынести:
+Submit the following decisions to the supervisor.
 
-- Единственная первичная гипотеза `H0: C = 0`, альтернатива `C ≠ 0`. Критерий — исключение нуля из указанного 95% интервала. Остальное описательно. Явно ограничить вывод конкретными моделями, признаками, корпусом и фиксированными seed.
-- При пригодном dev финальные 100% — все пригодные показы train, включая прежнюю внутреннюю валидацию. Фиксированные параметры `config/pilot.json`, `random_state=42`, seed подвыборок 42–46, без подбора и ранней остановки. Итого 22 обучения на набор признаков. Сохранить хеш конфигурации и версию кода.
-- Основной вариант — четыре текущих признака. Рекомендую заранее утвердить одну проверку чувствительности с текстовым сходством. Не выбирать вариант по качеству на dev. Для TF-IDF определить доступный до первого обучающего показа корпус, токенизацию, словарь, IDF, агрегацию истории, пустые истории и неизвестные слова. Не обучать IDF на полном `news.tsv` без временного обоснования. Если безопасного корпуса нет, согласовать сходство Жаккара токенов заголовков без обучения словаря либо отказаться от расширения с явным ограничением выводов. Если добавляется контекст из train, пересмотреть определение полного пула для обоих вариантов до запуска.
-- В тестах проверить неизменность прошлых признаков при добавлении будущих новостей и событий. Состав показов и кандидатов обоих вариантов должен совпадать. При двух вариантах запланировать 44 обучения, не запускать их сейчас.
+- One primary hypothesis `H0: C = 0` versus `C ≠ 0`. Reject when the specified 95% interval excludes zero. Treat everything else descriptively. Limit conclusions to the models, features, corpus and fixed seeds.
+- If dev is suitable, include all eligible train impressions in 100%, including former internal validation. Fix `config/pilot.json` and `random_state=42`, use sampling seeds 42–46 and omit tuning and early stopping. Plan 22 fits per feature set. Save configuration hash and code version.
+- Use four existing features as the primary set. Prespecify one text similarity sensitivity check. Never choose by dev performance. For TF-IDF define a corpus predating training, tokenization, vocabulary, IDF, history aggregation, empty histories and unseen words. Avoid fitting IDF on all of `news.tsv` without temporal justification. If no safe corpus exists, agree on title-token Jaccard similarity without vocabulary fitting or omit the extension and limit conclusions explicitly. Revisit the full pool for both variants if adding training context.
+- Test invariance of past features to future articles and events. Match impressions and candidates across variants. Plan 44 fits for two variants and defer execution.
 
-### 2. Подготовить структурный аудит на искусственных файлах
+### 2. Prepare a synthetic structural audit
 
-Сделать отдельный модуль аудита двух директорий с разными хешами и ролями `train` и `dev`. Не подменять `--raw` действующего runner. Аудит не должен вызывать fit, predict или расчёт качества. На этом этапе использовать только синтетические пары каталогов.
+Create a separate module for two directories with distinct hashes and roles `train` and `dev`. Preserve the runner's `--raw`. Use only synthetic directory pairs. The audit must never fit, predict or score models.
 
-- Проверять происхождение, SHA-256, диапазоны времени, метки, дубли внутри сплитов, покрытие новостей, число исключений по причинам и пригодность групп. Не склеивать каталоги новостей без проверки конфликтов метаданных.
-- Различать локальный номер показа и само событие. Смоделировать повтор номера в разных файлах при разных событиях и настоящее дублирование события. При совпадении ID остановиться для разбора области уникальности. Сравнить пользователя, время, историю и нормализованный состав кандидатов, отдельно проверить метки. Префикс сплита сам по себе не устраняет утечку. Совпадение отдельных пользователей или новостей не доказывает дублирование показов.
-- При нарушении хронологии, отсутствующих метках, дубликатах событий или неясной идентичности остановиться. Не удалять пересечения автоматически. Подготовить тесты отказа и шаблон отчёта только с агрегатами.
+- Check provenance, SHA-256, timestamps, labels, within-split duplicates, article coverage, exclusions by reason and group eligibility. Resolve metadata conflicts before combining catalogs.
+- Distinguish local impression numbers from events. Simulate reused IDs for different events across files and genuine duplicates. Stop on overlapping IDs to determine their scope. Compare user, time, history and normalized candidates, then check labels separately. Split prefixes alone cannot prevent leakage. Shared users or articles alone do not prove duplicate impressions.
+- Stop on chronology violations, missing labels, duplicate events or ambiguous identity. Never remove overlaps automatically. Prepare failure tests and an aggregate-only report template.
 
-## Когда этап 05 закрыт
+## Stage 05 completion criteria
 
-- [ ] Анализатор и тесты в основной ветке. Синтетическая и ограниченная внутренняя проверки прошли, отчёт воспроизводим.
-- [ ] Решения о признаках, настройке, контрасте, интервале и трактовке результата согласованы. Указаны ответственный и оставшиеся вопросы.
-- [ ] Аудит двух входов проверен на синтетике. Реальный dev не использован.
-- [ ] В PR есть ссылки на коммиты и отчёты. В Git нет журналов, пользовательских идентификаторов и построчных предсказаний.
+- [ ] Analyzer and tests merged into main. Synthetic and limited internal checks passed with a reproducible report.
+- [ ] Features, tuning, contrast, interval and interpretation approved. Owner and open questions recorded.
+- [ ] Two-input audit tested synthetically. Real dev untouched.
+- [ ] PR links to commits and reports. Git excludes logs, user IDs and row-level predictions.
 
-**Следующее разрешение — только на структурный аудит официального dev.** После него отдельно утвердить пригодность сплита, проверить финальный путь обучения и оценки на синтетике, зафиксировать SHA протокола и кода. Только затем принимать решение о полной сетке. Параллельно уточнить у ответственного за поступление срок и документ, подтверждающий индексацию статьи.
+**The next authorization covers only structural audit of official dev.** Subsequently approve the split separately, test final training and evaluation on synthetic inputs and record protocol and code hashes before deciding on the full grid. Confirm the admissions deadline and indexing documentation in parallel.

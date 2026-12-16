@@ -1,10 +1,10 @@
-# Этап 06. Подготовка структурного аудита
+# Stage 06. Preparing the structural audit
 
-**11.12.2026. Официальный dev не скачивали и не открывали.** Проверены только временные фикстуры. [Согласование дизайна и разрешение на аудит](03-main-experiment-protocol.md) ожидаются отдельно. Данные о пригодности разбиения пока отсутствуют. [Задание](06-dev-structural-audit.md). Для запроса преподавателю использовать [уточнённый текст](06-review-notes.md#что-запросить-у-преподавателя) с одной ссылкой на протокол `9366be0`.
+**December 11, 2026. Official dev was neither downloaded nor opened.** Only temporary fixtures were checked. [Design approval and audit authorization](03-main-experiment-protocol.md) remain separately pending. Split suitability is unknown. See the [assignment](06-dev-structural-audit.md). Use the [revised request](06-review-notes.md#request-to-the-supervisor) with one link to protocol `9366be0`.
 
-## После ревью, 12.12.2026
+## After review on December 12, 2026
 
-[Замечания к подготовке аудита](06-review-notes.md) проверены через CLI на временных файлах. До исправления все три новых теста воспроизвели traceback. Теперь при превышении `csv.field_size_limit()` в `train/behaviors.tsv` или `dev/news.tsv` команда завершается с ненулевым кодом, указывает роль и имя файла, не выводит содержимое строки и не создаёт отчёт. Если каталог назначения уже существует, команда отказывает без перезаписи прежнего `audit.json`.
+The CLI reproduced the [review findings](06-review-notes.md) on temporary files. Before the fix all three new tests triggered tracebacks. Exceeding `csv.field_size_limit()` in `train/behaviors.tsv` or `dev/news.tsv` now returns a nonzero status, identifies role and filename, hides row contents and suppresses the report. An existing output directory causes rejection without overwriting `audit.json`.
 
 ```text
 $ uv run --frozen pytest -q tests/test_audit_splits.py
@@ -14,11 +14,11 @@ $ uv run --frozen pytest -q
 $ git diff --check
 ```
 
-Проверка различий прошла без вывода. Научный дизайн и условия доступа к dev не изменились.
+The diff check passed silently. Scientific design and dev access conditions remain unchanged.
 
-## Первоначальные проверки кода
+## Initial code checks
 
-[Коммит в main](https://github.com/XTerris/news-ranking-models-comparison/commit/d3905c2305b2db94a6993958780b336caa49319d): `d3905c2305b2db94a6993958780b336caa49319d`. По решению автора изменения внесены напрямую, без PR.
+[Direct main commit](https://github.com/XTerris/news-ranking-models-comparison/commit/d3905c2305b2db94a6993958780b336caa49319d) `d3905c2305b2db94a6993958780b336caa49319d` followed the author's decision to skip a PR.
 
 ```text
 $ uv sync --frozen
@@ -33,19 +33,19 @@ $ uv run --frozen pytest -q
 $ git diff --check
 ```
 
-`git diff --check` завершился с кодом 0 без вывода. [Тесты аудита](../tests/test_audit_splits.py) подставляют тестовые эталоны и создают архив во временной директории. Проверены успешный проход, перепутанные роли, совпадение каталогов, отсутствие или подмена эталона, изменение архива и каждого TSV, расхождение содержимого ZIP с манифестом. Отдельно проверены повтор номера при разных событиях, дубль события под другим номером, конфликт меток, отсутствие метки и равенство временных границ. При структурных отказах CLI вернул ненулевой код, не вывел строки журнала и не создал отчёт.
+`git diff --check` exited silently with code 0. [Audit tests](../tests/test_audit_splits.py) supply test references and create a temporary archive. Cases include success, swapped roles, identical directories, missing or substituted references, changes to the archive and each TSV, and ZIP contents differing from the manifest. Additional checks cover reused IDs for distinct events, the same event under different IDs, conflicting or missing labels and equal time boundaries. Structural failures returned nonzero status without log rows or reports.
 
-Аудитор не вызывает обучение, предсказание или расчёт качества. В полном наборе есть прежние тесты моделей на синтетике. Эксперименты на MIND не запускали.
+The auditor never trains, predicts or evaluates models. The full suite includes earlier synthetic model tests. No MIND experiments ran.
 
-## Новый режим: только после разрешения
+## New mode after authorization only
 
-[Синтетический режим](audit-template.md) остался прежним. В [официальном режиме](../mind_pilot/audit_splits.py) `--official-dev-manifest` заменяет `--manifest`. Внешний манифест не может задать хеши train: они берутся из `TRAIN_TSV_SHA256` в [data.py](../mind_pilot/data.py).
+[Synthetic mode](audit-template.md) remains unchanged. In [official mode](../mind_pilot/audit_splits.py), `--official-dev-manifest` replaces `--manifest`. Training hashes come from `TRAIN_TSV_SHA256` in [data.py](../mind_pilot/data.py) and cannot be set by an external manifest.
 
-1. После разрешения документировать источник dev, версию, URL, размеры и SHA-256 архива и обоих TSV. Сверить с независимым эталоном. Если такого эталона нет, до запуска отдельно согласовать способ проверки происхождения. Контрольная сумма собственной загрузки не доказывает её происхождение.
-2. После проверки источника зафиксировать эталонный манифест и отдельным проверяемым изменением закрепить SHA-256 его точных байтов в `DEV_MANIFEST_SHA256`. Сейчас значение `None`: модуль останавливается до чтения манифеста и файлов данных. Не вычислять эталон автоматически из проверяемого входа.
-3. Модуль проверяет эталон, роль, источник и версию, затем сверяет байты архива, по одной записи `news.tsv` и `behaviors.tsv` внутри него и оба распакованных файла. Только после этого разбирает события. Архив `MINDsmall_dev.zip` должен лежать рядом с распакованными TSV dev.
+1. After approval, document dev source, version, URL, sizes and SHA-256 for the archive and both TSVs. Compare with an independent reference. If unavailable, agree on provenance verification before execution. A local download checksum alone cannot prove origin.
+2. After source verification, freeze the reference manifest and pin its exact byte-level SHA-256 in `DEV_MANIFEST_SHA256` through a separately reviewable change. The current value `None` stops the module before reading the manifest or data. Never derive the reference automatically from the input under test.
+3. The module checks reference, role, source and version, then archive bytes, exactly one `news.tsv` and `behaviors.tsv` entry each and both extracted files before parsing events. Place `MINDsmall_dev.zip` alongside the extracted dev TSVs.
 
-Структура отдельного манифеста (заполнители, не эталон):
+Separate manifest structure with placeholder values
 
 ```json
 {
@@ -58,7 +58,7 @@ $ git diff --check
 }
 ```
 
-Команда для будущего аудита, на реальных данных не выполнялась:
+Future audit command, never run on real data
 
 ```bash
 uv run --frozen python -m mind_pilot.audit_splits \
@@ -67,4 +67,4 @@ uv run --frozen python -m mind_pilot.audit_splits \
   --output runs/dev-audit
 ```
 
-После разрешения оформить `docs/dev-audit-report.md` по [шаблону](audit-template.md). При остановке указать причину, неизмеренные показатели отметить «не проверено». Пересечения автоматически не удалять. Даже успешная проверка не разрешает запуск сетки.
+After approval, complete `docs/dev-audit-report.md` using the [template](audit-template.md). Document stopping reasons and mark unmeasured values “unchecked.” Never remove overlaps automatically. Grid execution still requires separate permission.

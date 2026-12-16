@@ -1,32 +1,32 @@
-# Этап 06 — ревью подготовки аудита
+# Stage 06 review of audit preparation
 
-[Изменения 9366be0…058ce9b](https://github.com/XTerris/news-ranking-models-comparison/compare/9366be0...058ce9b). Проверены код, тесты, отчёт и изменения протокола. Ревью статическое. По [отчёту команды](https://github.com/XTerris/news-ranking-models-comparison/blob/058ce9b/docs/dev-audit-preparation.md) прошли 38 тестов аудита и 87 тестов всего. Самостоятельно тесты не запускались.
+Static review of [changes from 9366be0 to 058ce9b](https://github.com/XTerris/news-ranking-models-comparison/compare/9366be0...058ce9b) covered code, tests, report and protocol edits. The [team report](https://github.com/XTerris/news-ranking-models-comparison/blob/058ce9b/docs/dev-audit-preparation.md) records 38 passing audit tests and 87 passing tests overall. No independent rerun.
 
-**К согласованию с преподавателем всё готово.** Следующие замечания не меняют научный дизайн и не требуют откладывать запрос. Официальный dev ещё не проверен. Не считать проверку на синтетике подтверждением пригодности разбиения.
+**Ready for supervisor review.** These notes leave the scientific design unchanged and need not delay the request. Official dev remains unchecked. Synthetic tests alone cannot establish split suitability.
 
-## 1. До реального аудита: обработать ошибки чтения TSV без traceback
+## 1. Handle TSV read failures without tracebacks before real audit
 
-**Где:** [mind_pilot/audit_splits.py](https://github.com/XTerris/news-ranking-models-comparison/blob/058ce9b/mind_pilot/audit_splits.py), `records`, `inspect_split`, `main`.
+See [mind_pilot/audit_splits.py](https://github.com/XTerris/news-ranking-models-comparison/blob/058ce9b/mind_pilot/audit_splits.py), `records`, `inspect_split` and `main`.
 
-`csv.reader` может выбросить `csv.Error`, например при превышении `csv.field_size_limit()`. Обработчики в `main` это исключение не перехватывают. Вместо краткой причины остановки CLI выведет traceback. Это не ошибка расчёта метрик и не свидетельство проблемы в MIND.
+`csv.reader` can raise `csv.Error` when a field exceeds `csv.field_size_limit()`. Handlers in `main` miss this exception, so the CLI prints a traceback. This implies no metric error or observed MIND issue.
 
-**Исправление:** перехватить `csv.Error` для всех путей чтения TSV. Вернуть ненулевой код и короткую причину без содержимого строки. По возможности указать роль и имя файла. Не пропускать записи и не создавать успешный отчёт.
+**Fix.** Catch `csv.Error` on every TSV read path. Return a nonzero status and a short reason excluding row contents. Include role and filename where possible. Never skip records or write a success report on failure.
 
-**Проверка:** добавить в [tests/test_audit_splits.py](https://github.com/XTerris/news-ranking-models-comparison/blob/058ce9b/tests/test_audit_splits.py) синтетическую строку с полем длиннее `csv.field_size_limit()`. Сформировать тестовые эталоны на этой фикстуре, чтобы проверка дошла до парсера. Проверить ненулевой код, отсутствие `Traceback`, содержимого строки и `audit.json`. Аналогично проверить отказ CLI при уже существующем `--output`: сейчас `mkdir` находится вне `try`. Не менять прежние файлы.
+**Test.** Add a synthetic row with a field exceeding `csv.field_size_limit()` in [tests/test_audit_splits.py](https://github.com/XTerris/news-ranking-models-comparison/blob/058ce9b/tests/test_audit_splits.py). Build fixture references so validation reaches parsing. Check nonzero status and absence of `Traceback`, row content and `audit.json`. Similarly test CLI failure for existing `--output`. Currently `mkdir` lies outside `try`. Preserve existing files.
 
-## 2. Рекомендация: однозначно указать версию на рассмотрении
+## 2. Identify the version under review unambiguously
 
-В [текущем протоколе](https://github.com/XTerris/news-ranking-models-comparison/blob/058ce9b/docs/03-main-experiment-protocol.md) указан `9366be0`, а в его шапке есть ссылка на `16ab199`. Научный план в последнем изменении не менялся. Чтобы не обсуждать разные версии, отправить одну ссылку на `9366be0`, как указано в задании 06. В таблице решений записать SHA, который преподаватель фактически рассмотрел. Новые коммиты с техническими правками к аудитору не требуют повторного согласования неизменного дизайна.
+The [current protocol](https://github.com/XTerris/news-ranking-models-comparison/blob/058ce9b/docs/03-main-experiment-protocol.md) specifies `9366be0` while its header links to `16ab199`. The latest edit preserved the scientific plan. Send a single link to `9366be0` as specified in assignment 06. Record the SHA actually reviewed by the supervisor in the decision table. Technical auditor fixes alone require no renewed approval of unchanged design.
 
-## Что запросить у преподавателя
+## Request to the supervisor
 
-> Просим рассмотреть [научный протокол 9366be0](https://github.com/XTerris/news-ranking-models-comparison/blob/9366be053b7bcde3ce615d89b9093f0a4fde1890/docs/03-main-experiment-protocol.md). Согласны ли вы с дизайном исследования, включая основной контраст между 10% и 100%, условный интервал по пользователям и дополнительную проверку с Жаккаром? Отдельно просим разрешить получение и структурный аудит официального MIND-small dev без обучения моделей, предсказаний и оценки качества. Пригодность разбиения и запуск эксперимента обсудим после аудита.
+> Please review [research protocol 9366be0](https://github.com/XTerris/news-ranking-models-comparison/blob/9366be053b7bcde3ce615d89b9093f0a4fde1890/docs/03-main-experiment-protocol.md). Do you approve the design, including the primary 10% to 100% contrast, conditional user interval and additional Jaccard check? Separately, may we obtain and structurally audit official MIND-small dev without training, prediction or scoring? We will discuss split suitability and execution after the audit.
 
-## Условия реального аудита
+## Conditions for real audit
 
-`DEV_MANIFEST_SHA256 = None` — правильное состояние до проверки источника, не дефект. После отдельного разрешения подтвердить происхождение архива, зафиксировать манифест и его хеш по [инструкции](https://github.com/XTerris/news-ranking-models-comparison/blob/058ce9b/docs/dev-audit-preparation.md). Если независимого эталона нет, сначала согласовать способ проверки источника. Не подменять официальный режим синтетическим.
+`DEV_MANIFEST_SHA256 = None` is expected pending source verification. After separate permission, establish archive origin and record the manifest and hash following the [instructions](https://github.com/XTerris/news-ranking-models-comparison/blob/058ce9b/docs/dev-audit-preparation.md). Without an independent reference, first agree on provenance checks. Preserve the distinction between official and synthetic modes.
 
-Проверки после исправления:
+Checks after fixes
 
 ```bash
 uv run --frozen pytest -q tests/test_audit_splits.py

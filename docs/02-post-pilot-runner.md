@@ -1,25 +1,25 @@
-# После пилота. Доработка запуска
+# Post-pilot runner development
 
-## Что можно делать сейчас
+## Current scope
 
-Открыть отдельную ветку в [репозитории](https://github.com/XTerris/news-ranking-models-comparison). Не менять опубликованный отчёт пилота. Сначала добавить генератор вложенных выборок, манифесты, сохранение предсказаний и тесты. Проверять только на `train` и его внутренней валидации. Полную сетку не запускать до фиксации протокола; официальный `dev` не использовать для расчёта качества.
+Create a separate branch in the [repository](https://github.com/XTerris/news-ranking-models-comparison). Preserve the published pilot report. First add nested sampling, manifests, prediction storage and tests. Use only `train` and its internal validation set. Defer the full grid until the protocol is fixed. Keep the official `dev` out of evaluation.
 
-## 1. Вложенные бюджеты
+## 1. Nested budgets
 
-- Сохранить раздельными временные срезы: контекст (если нужен), ранний пул обучения и поздняя настроечная валидация. За 100% брать пригодный пул после всех исключений. Не брать числа из пилота как константы: состав может измениться при добавлении контекста.
-- Для каждого повтора и календарного дня стабильно отсортировать ID показов перед одной случайной перестановкой. Из неё брать префиксы для 10% и 30%, а для 100% — все ID. Использовать зафиксированное правило округления. Не пересэмплировать кандидатов внутри показов.
-- Сохранить `repeat`, `sampling_seed`, долю, фактическое число и манифест ID. Использовать один манифест для обоих objective. Хранить `sampling_seed` отдельно от `model_seed`. При 100% выборка одна: повтор одинакового детерминированного обучения не считать независимой репликой. Если меняете `model_seed`, заранее определите, какую вариативность измеряете, и применяйте парные настройки на всех бюджетах.
+- Separate context (if needed), early training and later tuning periods. Define 100% as the eligible pool after exclusions. Adding context may change pilot counts, so avoid hard-coding them.
+- For each repeat and day, sort impression IDs deterministically before a single random permutation. Use prefixes for 10% and 30% and all IDs for 100%. Apply the fixed rounding rule. Never resample candidates within impressions.
+- Save `repeat`, `sampling_seed`, fraction, actual count and ID manifest. Share the manifest across objectives. Keep `sampling_seed` separate from `model_seed`. At 100% there is one sample. Repeating deterministic training provides no independent replicate. If varying `model_seed`, prespecify the source of variability and pair settings across budgets.
 
-## 2. Общие данные и оценки
+## 2. Shared inputs and scores
 
-- Делать признаки до подвыборки бюджета. Одинаковые кандидаты, признаки и метки для обеих моделей. Ранжировщик получает отсортированные `qid`; они не попадают в признаки.
-- Сохранять локально предсказания с ключом `(impression_id, news_id)` и NDCG@5 каждого показа с `user_id`. Записывать `model`, `budget`, `repeat`, конфигурацию, версию кода и хеш манифеста. Эти данные понадобятся для парной оценки разрывов.
-- Сохранить общий расчёт метрики из пилота: усреднение по показам, общий детерминированный ключ при равенстве баллов. Добавить проверку, что все конфигурации оцениваются на одном и том же наборе показов и кандидатов.
+- Build features before subsampling. Both models receive identical candidates, features and labels. Pass sorted `qid` to the ranker outside the feature matrix.
+- Save local predictions keyed by `(impression_id, news_id)` and per-impression NDCG@5 with `user_id`. Record `model`, `budget`, `repeat`, configuration, code version and manifest hash for paired comparisons.
+- Preserve the pilot metric with equal impression weights and a shared deterministic tie-breaker. Verify identical evaluation impressions and candidates across configurations.
 
-## 3. Приёмка до полной сетки
+## 3. Acceptance before the full grid
 
-- Тест: `10% ⊆ 30% ⊆ 100%` внутри каждого повтора; размер соответствует правилу округления; показ не дробится. На игрушечном наборе смена `sampling_seed` меняет подвыборку при неполном бюджете, но не полный пул.
-- Тест: нет пересечений ID показов между обучением и валидацией, `max(time_train) < min(time_val)`, одинаковые ключи и метки у обеих моделей, нет пропусков в предсказаниях.
-- Выполнить пробный запуск на игрушечных данных или коротком срезе внутри `train`. Прогнать регрессионные тесты пилота (`uv run --frozen pytest -q`). В PR приложить команды, агрегированные результаты проверок и примеры формата манифеста без выгрузки сырых журналов.
+- Test `10% ⊆ 30% ⊆ 100%` within each repeat, correct rounding and complete impressions. On synthetic data, changing `sampling_seed` should affect partial subsets only.
+- Check disjoint training and validation impression IDs, `max(time_train) < min(time_val)`, identical keys and labels across models and complete predictions.
+- Run a smoke test on synthetic data or a small slice of `train`. Run pilot regression tests (`uv run --frozen pytest -q`). Include commands, aggregate checks and example manifest formats in the PR. Keep raw logs private.
 
-**Готово**, когда тесты подтверждают вложенность и парность, формат артефактов позволяет посчитать контраст, а пробный запуск проходит без чтения официального `dev`.
+**Acceptance** requires verified nesting and pairing, artifacts sufficient to compute the contrast and a smoke test that never reads official `dev`.

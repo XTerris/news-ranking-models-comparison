@@ -1,66 +1,41 @@
 # news-ranking-models-comparison
 
-## Эксперимент для статьи
+## Experiment reported in the paper
 
-[Методика и команды проверки](experiments/news-ranking/README.md) ·
-[Агрегированные результаты](results/news-ranking/) ·
-[График](results/news-ranking/figure1.pdf) ·
-[Проверка различий между платформами](docs/platform-check.md)
+[Methods and verification commands](experiments/news-ranking/README.md) · [Aggregate results](results/news-ranking/) · [Figure](results/news-ranking/figure1.pdf) · [Cross-platform checks](docs/platform-check.md)
 
-На Mac завершены 336 обучений на MIND-small и EB-NeRD Small.
-Для MIND-small / XGBoost / F0 преимущество ранжировщика по NDCG@5
-увеличилось на 0,002348 между 10% и 100% train. Парный 95% интервал
-по пользователям при фиксированных моделях — от 0,001266 до 0,003414.
-Проверить состав сетки и арифметику без данных можно из корня проекта
-командой `python3 experiments/news-ranking/src/check.py`.
+All 336 models were trained on a Mac using MIND-small and EB-NeRD Small.
+On MIND-small with XGBoost and F0, the ranker's NDCG@5 advantage increased by 0.002348 between 10% and 100% of the training data. The paired 95% user-cluster interval was [0.001266, 0.003414] conditional on the fitted models.
+Run `python3 experiments/news-ranking/src/check.py` from the repository root to verify the grid and arithmetic without downloading the datasets.
 
-## Предыдущий пилот · mind_pilot
+## Earlier pilot · mind_pilot
 
-Следующие разделы описывают ранний пилот и его отдельный протокол.
+The remaining sections describe the earlier pilot and its separate protocol.
 
-Локальный CPU-пилот: `XGBClassifier(binary:logistic)` и `XGBRanker(rank:ndcg)`
-обучаются на одной выборке 10% целых показов из **MIND-small train** и оцениваются
-одним расчётом NDCG@5 на последнем дне того же train. Официальный dev не используется.
-Параметры фиксируются до оценки; подбор, ранняя остановка и другие бюджеты не входят в пилот.
+The local CPU pilot trains `XGBClassifier(binary:logistic)` and `XGBRanker(rank:ndcg)` on the same 10% sample of complete impressions from **MIND-small train**. Both use a common NDCG@5 calculation on the final day of that split. The official development split remains unused. Parameters are fixed before evaluation. The pilot excludes tuning, early stopping and other budgets.
 
-Полная [инструкция пилота](docs/mind-small-pilot-guide.md): требования к данным,
-разбиению, признакам, обучению и проверке воспроизводимости.
+The [pilot guide](docs/mind-small-pilot-guide.md) covers data requirements, splitting, features, training and reproducibility.
 
-## Обзор литературы
+## Literature review
 
-Подготовлен [обзор 19 проверенных работ](docs/literature-review.md): таксономия,
-матрица протоколов и бюджетов, ближайшие аналоги и требования к воспроизводимости.
-[Журнал поиска](docs/literature-search-log.md) фиксирует запросы, просмотренные
-источники и ограничения охвата; [исходная инструкция этапа](docs/01-stage-2-literature.md)
-сохранена отдельно. Точный аналог с несколькими равными бюджетами целых показов
-не найден в пределах описанного поиска. [Оценка новизны](docs/novelty-assessment.md)
-объясняет, чем вопрос отличается от ближайших работ.
+The [review of 19 verified studies](docs/literature-review.md) includes a taxonomy, a matrix of protocols and budgets, the closest comparisons and reproducibility requirements.
+The [search log](docs/literature-search-log.md) records queries, sources and coverage limits. The [original brief](docs/01-stage-2-literature.md) is available separately. The search found no exact match using several equal budgets of complete impressions. The [novelty assessment](docs/novelty-assessment.md) explains how the research question differs from earlier work.
 
-[Отчёт о приёмке runner](docs/runner-acceptance-report.md): проверка на синтетике
-пройдена. [Протокол основного эксперимента](docs/03-main-experiment-protocol.md)
-остаётся черновиком.
+The [runner acceptance report](docs/runner-acceptance-report.md) documents successful synthetic tests. The earlier [main experiment protocol](docs/03-main-experiment-protocol.md) remains a draft.
 
-## Результаты пилота
+## Pilot results
 
-Опубликованы [отчёт и артефакты воспроизведения](results/mind-small-10pct/README.md).
-NDCG@5: классификатор **0.247779141316**, ранжировщик **0.250704931493**;
-разница `rank − cls` **+0.002925790177**. Два запуска дали одинаковые выборки,
-признаки, метрики и побитово одинаковые предсказания.
+The [report and reproducibility artifacts](results/mind-small-10pct/README.md) give mean NDCG@5 of **0.247779141316** for the classifier and **0.250704931493** for the ranker, a difference of **+0.002925790177** (`rank − cls`). Two runs produced identical samples, features and metrics, with bitwise identical predictions.
 
-В `results/` сохранены агрегированные результаты, конфигурация, аудит, проверки
-и списки ID показов. Исходные пользовательские журналы и артефакты по кандидатам
-остаются в локальных каталогах, исключённых из Git.
+`results/` contains aggregates, configuration, audit results, checks and impression ID lists. Raw user logs and candidate-level artifacts stay in local directories excluded from Git.
 
-## После пилота
+## After the pilot
 
-[Новый runner](docs/post-pilot-runner.md) строит вложенные бюджеты 10%, 30% и 100%
-и сохраняет данные для парного сравнения на общей валидации внутри `train`.
-Пробный запуск можно выполнить на игрушечных данных. Полная сетка ждёт фиксации протокола.
+The [post-pilot runner](docs/post-pilot-runner.md) creates nested 10%, 30% and 100% budgets and saves paired results on a common validation set within `train`. It supports a synthetic smoke test. Under that protocol, the full grid requires a finalized design.
 
-## Запуск
+## Running the pilot
 
-Нужны Git, [uv](https://docs.astral.sh/uv/) и доступ к сети для установки и первого скачивания.
-На macOS библиотеке XGBoost также нужен OpenMP (`brew install libomp`, если он отсутствует).
+Install Git and [uv](https://docs.astral.sh/uv/). Installation and the initial download require network access. XGBoost on macOS also requires OpenMP (`brew install libomp` if missing).
 
 ```bash
 uv sync --frozen
@@ -68,56 +43,29 @@ uv run --frozen pytest -q
 uv run --frozen python -m mind_pilot.run --output runs/pilot
 ```
 
-Команда сама проверяет SHA-256 архива, извлекает только `news.tsv` и `behaviors.tsv`,
-дважды заново проводит аудит, выборку, построение признаков и обучение обеих моделей.
-Модели запускаются последовательно в отдельных процессах с четырьмя потоками.
-Для нового запуска укажите новый каталог `--output`: существующий не перезаписывается.
+The command verifies the archive SHA-256, extracts only `news.tsv` and `behaviors.tsv`, and repeats the audit, sampling, feature construction and training of both models from scratch twice. Models run sequentially in separate processes with four threads each. Use a new `--output` directory for each run. Existing directories are never overwritten.
 
-Основной результат — `runs/pilot/REPORT.md`; машинные данные — `summary.json`,
-`environment.json`, `config.json`, `source.json`. Для каждого повтора сохраняются:
+The main report is `runs/pilot/REPORT.md`. Machine-readable outputs include `summary.json`, `environment.json`, `config.json` and `source.json`. Each repeat saves
 
-- `prepared/audit.json`, `exclusions.tsv`, `checks.json`, время подготовки;
-- `train_ids.txt` и `validation_ids.txt`, таблицы метаданных и матрицы признаков;
-- модели, их полная конфигурация, предсказания с ключами кандидатов, NDCG каждого показа;
-- время fit, время загрузки признаков, время предсказания и пик RSS процесса.
+- `prepared/audit.json`, `exclusions.tsv`, `checks.json` and preparation time
+- `train_ids.txt` and `validation_ids.txt`, metadata tables and feature matrices
+- models, full configurations, predictions keyed by candidate and per-impression NDCG
+- fit, feature loading and prediction times, plus peak process RSS.
 
-## Данные и дизайн
+## Data and design
 
-Источники: [MIND](https://msnews.github.io/),
-[формат Microsoft Learn](https://learn.microsoft.com/en-us/azure/open-datasets/dataset-microsoft-news),
-[зеркало из Recommenders](https://github.com/recommenders-team/recommenders/blob/main/recommenders/datasets/mind.py).
-Ссылка MIND на yjw1029/MIND вернула 401 (требуется авторизация), старый Azure URL — 409.
-Используется архив MINDsmall_train.zip из зеркала Recommenders с фиксированной ревизией
-и SHA-256 `6ef97a271580b98ccfc4301ada55cc639423cb0576a78b8dcfcf74a4dbcc3194`.
-Условия использования данных: [Microsoft Research License](https://github.com/msnews/MIND/blob/master/MSR%20License_Data.pdf).
+See [MIND](https://msnews.github.io/), the [Microsoft Learn format description](https://learn.microsoft.com/en-us/azure/open-datasets/dataset-microsoft-news) and the [Recommenders mirror](https://github.com/recommenders-team/recommenders/blob/main/recommenders/datasets/mind.py).
+The MIND link to yjw1029/MIND returned 401 (authentication required) and the old Azure URL returned 409. The pilot uses MINDsmall_train.zip from a pinned revision of the Recommenders mirror with SHA-256 `6ef97a271580b98ccfc4301ada55cc639423cb0576a78b8dcfcf74a4dbcc3194`. The [Microsoft Research License](https://github.com/msnews/MIND/blob/master/MSR%20License_Data.pdf) governs data use.
 
-Валидация: весь 2019-11-14 в исходном времени журнала (часовой пояс не указан).
-В обучение попадают только более ранние показы. Каждый пригодный показ содержит
-минимум один клик и один неклик. Повтор кандидата, битая метка/запись или повтор ID
-показа исключают показ целиком. Пустая история допустима.
-Из раннего пригодного пула выбираются 10% без возвращения отдельно по дням:
-округление `floor(n_day * 0.1 + 0.5)`, `seed=42`, дни и числовые ID упорядочены до выборки.
+Validation covers all of 2019-11-14 in log time (time zone unspecified). Training uses only earlier impressions. Each eligible impression contains at least one click and one non-click. Duplicate candidates, malformed records or labels, and duplicate impression IDs exclude the entire impression. Empty histories are valid.
+Sample 10% of the earlier eligible pool without replacement within each day, rounding with `floor(n_day * 0.1 + 0.5)` and using `seed=42`. Sort days and numeric IDs before sampling.
 
-Четыре признака: длина заголовка в символах и словах, размер предоставленной истории
-и доля её новостей той же рубрики, что кандидат. История берётся только из текущей
-записи; отдельный контекст не нужен. Пустая история даёт нули, неизвестная новость —
-пустой заголовок и неизвестную рубрику. Неизвестные рубрики не совпадают;
-неизвестные новости истории остаются в знаменателе доли.
-ID, метки и позиции не входят в признаки. Порядок строк канонический: числовой ID
-показа, затем ID новости. TF-IDF и популярность отсутствуют.
+The four features are title length in characters and words, supplied history length and the share of history articles in the candidate's category. Only the current record supplies history. Empty histories yield zeros. Missing articles have empty titles and unknown categories. Unknown categories never match, and missing history articles remain in the denominator.
+Features exclude IDs, labels, display positions, TF-IDF and popularity. Rows follow numeric impression ID and then article ID.
 
-NDCG@5 усредняется по показам. При равных баллах порядок задаёт SHA-256 от UTF-8
-JSON-массива строк `[impression_id, news_id]` с разделителями `,` и `:` без пробелов;
-метка в ключ не входит. Проверяются совпадение кандидатов/меток, конечность баллов,
-равенство ID и признаков между повторами, битовое равенство баллов и метрик.
-Для диагностики также задан допуск баллов `atol=1e-12`, `rtol=0`.
+NDCG@5 is averaged over impressions. Ties use SHA-256 of the UTF-8 JSON string array `[impression_id, news_id]` with separators `,` and `:` and no spaces. The key excludes labels. Checks cover candidate and label alignment, finite scores, identical IDs and features across repeats and bitwise equality of scores and metrics. Diagnostic score tolerances are `atol=1e-12` and `rtol=0`.
 
-Время fit исключает чтение матриц. Пик RSS — максимум за жизнь отдельного процесса,
-включая импорты, загрузку матриц, fit, predict и сохранение модели; способ одинаков
-для обеих моделей. Время подготовки признаков записывается отдельно.
-Ranker использует `lambdarank_pair_method=mean`, 4 пары на объект;
-`eval_metric=ndcg@5` не ограничивает цель обучения первыми пятью позициями.
+Fit time excludes matrix loading. Peak RSS covers each process's entire lifetime, including imports, matrix loading, fitting, prediction and model export. Both models use the same measurement procedure. Feature preparation time is recorded separately.
+The ranker uses `lambdarank_pair_method=mean` with four pairs per item. Setting `eval_metric=ndcg@5` does not restrict training to the first five positions.
 
-`data/` и `runs/` исключены из Git. Исходные пользовательские журналы,
-метаданные строк и предсказания остаются локально. Пилот проверяет воспроизводимость
-конвейера; знак разницы метрик не определяет его готовность.
+Git ignores `data/` and `runs/`. Raw logs, row metadata and predictions stay local. Pilot acceptance depends on pipeline reproducibility regardless of the sign of the metric difference.

@@ -1,248 +1,248 @@
-# Этап 2. Обзор литературы: классификация, ранжирование и объём данных
+# Stage 2. Literature review of classification, ranking and training set size
 
-Дата поиска и проверки: **11 декабря 2026 года**, Europe/Moscow. Выполнен направленный обзор **19 уникальных работ** с чтением первичных полных текстов. [Исходное задание](01-stage-2-literature.md), [журнал поиска](literature-search-log.md). Это рабочий обзор для проектирования эксперимента, а не систематический обзор всей области.
+Search and verification date **December 11, 2026**, Europe/Moscow. This targeted review examined the original full texts of **19 distinct studies** for experiment design. See the [original brief](01-stage-2-literature.md) and [search log](literature-search-log.md). Coverage is selective.
 
-## Исследовательский вопрос и результат поиска
+## Research question and search findings
 
-Как меняется разница качества между классификатором, который сортирует кандидатов по прогнозу клика, и обучаемым ранжировщиком при увеличении доступного обучения? Для прямого ответа нужны общие признаки, кандидаты, отложенная оценка и несколько одинаково определённых бюджетов для обеих моделей.
+How does the performance gap between sorting by predicted click probability and learned ranking change as more training data become available? A direct comparison requires shared features, candidates, held-out evaluation and multiple budgets defined identically for both models.
 
-**Точный аналог с несколькими равными бюджетами целых новостных показов не найден в пределах описанного поиска.** Ближайшие работы закрывают отдельные части вопроса: сравнение целей на новостях, прирост парного доранжирования при ослаблении pointwise-модели, кривую объёма одной новостной модели либо сравнение целей и объёма в поисковом ранжировании. Это граница найденных свидетельств, а не заключение о новизне проекта.
+**The documented search found no exact match using multiple equal budgets of complete news impressions.** The closest papers compare news objectives, measure pairwise reranking gains with a weaker pointwise model, vary training size for one news model or compare objectives and size in search ranking. This finding describes the evidence available and leaves novelty open.
 
-Текущий локальный [пилот](../results/mind-small-10pct/README.md) содержит один бюджет 10% и проверяет воспроизводимость конвейера. По нему нельзя установить зависимость разрыва от бюджета.
+The local [pilot](../results/mind-small-10pct/README.md) checks pipeline reproducibility at 10% only. One point cannot establish budget dependence.
 
-## Таксономия и единицы сравнения
+## Taxonomy and units of comparison
 
-**Pointwise**: функция потерь оценивает отдельную метку кандидата, например бинарный logloss; прогнозы используются для сортировки. **Pairwise**: обучение учитывает предпочтения между кандидатами одной группы. **Listwise**: обучение использует список или распределение по нему. Таксономию задаёт структура обучения, а не наличие одного скалярного балла при предсказании ([Liu, §§2–4](https://doi.org/10.1561/1500000016)). Поэтому нейронный click scorer с softmax по положительному и отрицательным кандидатам нельзя автоматически считать независимым бинарным классификатором.
+**Pointwise** losses evaluate individual candidate labels, for example binary log loss, and predictions determine order. **Pairwise** training uses preferences within groups. **Listwise** methods learn from lists or distributions over lists. The training structure determines the category ([Liu, §§2–4](https://doi.org/10.1561/1500000016)). A single scalar prediction therefore cannot establish that a neural click scorer using softmax across positive and negative candidates is an independent binary classifier.
 
-LambdaMART связывает парные градиенты с изменением метрики ранжирования ([Burges, 2010](https://www.microsoft.com/en-us/research/wp-content/uploads/2016/02/MSR-TR-2010-82.pdf)). В нашем коде `rank:ndcg` использует группы показов и построение пар; `eval_metric=ndcg@5` само по себе не означает оптимизацию исключительно пяти первых мест. Конкретные параметры сохранены в [конфигурации пилота](../config/pilot.json).
+LambdaMART relates pairwise gradients to ranking metric changes ([Burges, 2010](https://www.microsoft.com/en-us/research/wp-content/uploads/2016/02/MSR-TR-2010-82.pdf)). In this implementation `rank:ndcg` uses impression groups and pair construction. Setting `eval_metric=ndcg@5` alone does not restrict optimization to the first five ranks. See the [pilot configuration](../config/pilot.json).
 
-Бюджеты разных работ не взаимозаменяемы:
+Budget units differ across studies.
 
-| Единица | Что меняется при увеличении | Почему не равна целому показу |
+| Unit | What increases | Relationship to complete impressions |
 |---|---|---|
-| Показ | Весь набор кандидатов и все его метки | Единица нашего эксперимента; длины списков различаются |
-| Кандидат / строка | Число обучающих объектов | Выборка строк может разорвать группы и изменить баланс кликов |
-| Пара | Число сравнений | Из одного показа можно получить много зависимых пар |
-| Клик | Число положительных событий | Неклики и экспозиции могут учитываться по иному правилу |
-| Пользователь | Число разных историй | Меняется состав пользователей и частота повторных показов |
-| Временное окно | Длительность доступного прошлого | Одновременно меняются объём, свежесть, каталог и распределение |
-| Шаги / exposure / FLOPs | Сколько раз модель видела данные и сколько вычислений затрачено | Повторное предъявление не создаёт новых уникальных показов |
+| Impression | Entire candidate list and labels | Experimental unit here. List lengths vary |
+| Candidate / row | Training examples | Row sampling may split groups and change click balance |
+| Pair | Comparisons | One impression can produce many dependent pairs |
+| Click | Positive events | Non-clicks and exposures may follow other rules |
+| User | Distinct histories | Changes user mix and frequency of repeated impressions |
+| Time window | Available history | Changes volume, recency, catalog and distribution together |
+| Steps / exposure / FLOPs | Data reuse and computation | Repetition adds no unique impressions |
 
-Для будущего сравнения следует отдельно сообщать количество показов, кандидатов, кликов, пользователей, созданных пар и вычислительные затраты. Равный объём наблюдений и равное время обучения отвечают на разные вопросы.
+Report impressions, candidates, clicks, users, generated pairs and computational costs separately. Matching observation counts and matching training time answer different questions.
 
-## Матрица проверенных работ
+## Evidence matrix
 
-Группы: **P** — pointwise прогноз клика/релевантности; **G** — групповое обучение и сравнения внутри списка; **D** — объём или состав обучающих данных; **E** — бенчмарки, оценка и смещения. Принадлежность к группе не означает, что работа проводит наш эксперимент. Под «контрастом» здесь понимается изменение разрыва двух подходов между бюджетами.
+**P** denotes pointwise click or relevance prediction, **G** group-aware learning and within-list comparisons, **D** training size or composition and **E** benchmarks, evaluation and biases. Categories indicate relevance only. A contrast is the change in the gap between approaches across budgets.
 
-| ID | Работа | Группы | Ось бюджета / данных | Что сопоставляют | Контраст при равном бюджете новостных показов |
+| ID | Study | Groups | Data or budget axis | Comparison | Matched news impression contrast |
 |---|---|---|---|---|---|
-| [R01](#r01) | Wu et al., MIND, 2020 | E | Фиксированный протокол | Новостные архитектуры на общем тесте | Нет |
-| [R02](#r02) | Alari et al., 2024 | P G D E | Small → full, одна модель | Classifier/ranker отдельно; объём отдельно | Нет |
-| [R03](#r03) | Liu, 2009 | P G E | LETOR folds | Таксономия и benchmark-сравнение | Нет |
-| [R04](#r04) | Burges, 2010 | G | Нет | RankNet → LambdaRank → LambdaMART | Нет, методический отчёт |
-| [R05](#r05) | Joachims et al., 2017 | G D E | Число training clicks | Propensity-aware и naive SVM-Rank | Нет, обе модели — ранжировщики |
-| [R06](#r06) | Burges et al., RankNet, 2005 | G D | Toy-примеры; фиксированный search split | Парное обучение | Нет |
-| [R07](#r07) | Cao et al., ListNet, 2007 | G | Фиксированные коллекции/folds | Pairwise и listwise | Нет |
-| [R08](#r08) | Wu et al., NAML, 2019 | G E | Фиксированные MSN логи | Представления текста и пользователя | Нет |
-| [R09](#r09) | Wu et al., NRMS, 2019 | G E | Фиксированные MSN логи | Self-attention и baseline-модели | Нет |
-| [R10](#r10) | An et al., LSTUR, 2019 | G E | Фиксированные MSN логи | Долгий и короткий интерес | Нет |
-| [R11](#r11) | Zhang et al., UNBERT, 2021 | G E | Small/large benchmark | BERT matching и baseline-модели | Нет |
-| [R12](#r12) | Kruse et al., EB-NeRD, 2024 | E | Набор и challenge splits | Протокол и решения команд | Нет |
-| [R13](#r13) | Kannen et al., GLIMPSE, 2024 | P G D E | Pointwise 5%/10%; pairwise полный | Прирост парного доранжирования | Нет, бюджеты не равны |
-| [R14](#r14) | Iwai et al., 2024 | D E | Число строк-кандидатов | Объём одной GBDT-системы | Нет |
-| [R15](#r15) | Köppel et al., 2025 | G D | Число training instances | RankNet-семейство и ListNet | Нет, другой домен и цели |
-| [R16](#r16) | Seetharaman et al., 2026 | P G D E | Exposure и размер модели | BCE, RankNet, ListNet | Другой домен и ось бюджета |
-| [R17](#r17) | Larson et al., 2017 | D E | Объём доступных взаимодействий | Требования recommender-алгоритмов к данным | Нет |
-| [R18](#r18) | Chen & Guestrin, XGBoost, 2016 | P G D | Размеры наборов, масштабирование | Системы бустинга | Нет |
-| [R19](#r19) | Järvelin & Kekäläinen, 2002 | E | Нет обучающего бюджета | Метрики накопленного выигрыша | Нет |
+| [R01](#r01) | Wu et al., MIND, 2020 | E | Fixed protocol | News architectures on a common test | No |
+| [R02](#r02) | Alari et al., 2024 | P G D E | Small → full for one model | Separate classifier/ranker and size comparisons | No |
+| [R03](#r03) | Liu, 2009 | P G E | LETOR folds | Taxonomy and benchmarks | No |
+| [R04](#r04) | Burges, 2010 | G | None | RankNet → LambdaRank → LambdaMART | No, methods report |
+| [R05](#r05) | Joachims et al., 2017 | G D E | Training clicks | Propensity-aware and naive SVM-Rank | No, two rankers |
+| [R06](#r06) | Burges et al., RankNet, 2005 | G D | Toy examples and fixed search split | Pairwise training | No |
+| [R07](#r07) | Cao et al., ListNet, 2007 | G | Fixed collections/folds | Pairwise and listwise | No |
+| [R08](#r08) | Wu et al., NAML, 2019 | G E | Fixed MSN logs | Text and user representations | No |
+| [R09](#r09) | Wu et al., NRMS, 2019 | G E | Fixed MSN logs | Self-attention and baselines | No |
+| [R10](#r10) | An et al., LSTUR, 2019 | G E | Fixed MSN logs | Long- and short-term interests | No |
+| [R11](#r11) | Zhang et al., UNBERT, 2021 | G E | Small/large benchmark | BERT matching and baselines | No |
+| [R12](#r12) | Kruse et al., EB-NeRD, 2024 | E | Dataset and challenge splits | Protocol and team solutions | No |
+| [R13](#r13) | Kannen et al., GLIMPSE, 2024 | P G D E | Pointwise 5%/10%, full pairwise data | Pairwise reranking gains | No, unequal budgets |
+| [R14](#r14) | Iwai et al., 2024 | D E | Candidate rows | Size for one GBDT system | No |
+| [R15](#r15) | Köppel et al., 2025 | G D | Training instances | RankNet family and ListNet | No, different domain and objectives |
+| [R16](#r16) | Seetharaman et al., 2026 | P G D E | Exposure and model size | BCE, RankNet, ListNet | Different domain and budget axis |
+| [R17](#r17) | Larson et al., 2017 | D E | Available interactions | Recommender data requirements | No |
+| [R18](#r18) | Chen & Guestrin, XGBoost, 2016 | P G D | Dataset sizes and scaling | Boosting systems | No |
+| [R19](#r19) | Järvelin & Kekäläinen, 2002 | E | No training budget | Cumulated gain metrics | No |
 
-DOI, arXiv-версия и авторская копия одной публикации считаются одной работой. У R07 технический отчёт используется как полный текст конференционной работы; отдельной строкой он не считается. Статья и препринт R18 также объединены. **Ранги конференций и квартили журналов для всех строк: [ТРЕБУЕТ ПРОВЕРКИ]**; источник и год рейтинга не устанавливались.
+DOI, arXiv and author copies count once. R07 uses the technical report as the full conference text. R18 combines the paper and preprint. **All conference rankings and journal quartiles remain [VERIFY]** because rating sources and years were not established.
 
-## Карточки работ и первоисточники
+## Study notes and primary sources
 
 <a id="r01"></a>
 ### R01. MIND: A Large-scale Dataset for News Recommendation
 
-Fangzhao Wu, Ying Qiao, Jiun-Hung Chen, Chuhan Wu, Tao Qi, Jianxun Lian, Danyang Liu, Xing Xie, Jianfeng Gao, Winnie Wu, Ming Zhou. **ACL 2020**, 3597–3606. [DOI и библиография](https://doi.org/10.18653/v1/2020.acl-main.331), [PDF](https://aclanthology.org/2020.acl-main.331.pdf).
+Fangzhao Wu, Ying Qiao, Jiun-Hung Chen, Chuhan Wu, Tao Qi, Jianxun Lian, Danyang Liu, Xing Xie, Jianfeng Gao, Winnie Wu, Ming Zhou. **ACL 2020**, 3597–3606. [DOI and bibliography](https://doi.org/10.18653/v1/2020.acl-main.331), [PDF](https://aclanthology.org/2020.acl-main.331.pdf).
 
-§3.1: показ содержит предъявленные новости, бинарные клики и предшествующую историю; недели 5/6 дают train/test, последний день недели 5 — validation; пустые истории исключены. §5.1: обучение на половине пользователей, тест на всех; преимущественно заголовки, negative sampling, настройка по validation, 10 повторов. Общий тест между моделями, но разные архитектуры и представления. В табл. 3 — AUC, MRR, nDCG@5/10; отдельной кривой бюджета нет. Это исходный протокол статьи, а не наш train-only holdout.
+§3.1 defines impressions with displayed articles, binary clicks and prior history. Weeks 5 and 6 supply training and test data, with the last day of week 5 for validation. Empty histories were excluded. §5.1 trained on half the users and tested on all, mainly using titles, negative sampling, validation tuning and 10 runs. Architectures and representations differed on a common test. Table 3 gives AUC, MRR and nDCG@5/10 without a budget curve. The pilot uses a different train-only holdout.
 
 <a id="r02"></a>
 ### R02. Exploiting Contextual Normalizations and Article Endorsement for News Recommendation
 
-Andrea Alari, Lorenzo Campana, Federico Giuseppe Ciliberto, Saverio Maggese, Carlo Sgaravatti, Francesco Zanella, Andrea Pisani, Maurizio Ferrari Dacrema. **ACM RecSys Challenge 2024**, 17–21. [DOI](https://doi.org/10.1145/3687151.3687154), [официальный PDF](https://recsys.eb.dk/assets/pdf/papers/Alari.pdf).
+Andrea Alari, Lorenzo Campana, Federico Giuseppe Ciliberto, Saverio Maggese, Carlo Sgaravatti, Francesco Zanella, Andrea Pisani, Maurizio Ferrari Dacrema. **ACM RecSys Challenge 2024**, 17–21. [DOI](https://doi.org/10.1145/3687151.3687154), [official PDF](https://recsys.eb.dk/assets/pdf/papers/Alari.pdf).
 
-§§3–5: EB-NeRD, in-view кандидаты, история и контекст/контент; CatBoost logloss/YetiRank, LightGBM logloss/LambdaRank. Табл. 1 — общий official test; тождество признаков/настроек пары не установлено. §§4.1.4, 6.2, табл. 2 — future features и small validation с ними/без них. Small → full проверяется только у CatBoostClassifier; согласованные бюджеты целых показов не заданы.
+§§3–5 cover EB-NeRD in-view candidates, history, context and content, CatBoost logloss/YetiRank and LightGBM logloss/LambdaRank. Table 1 uses a common official test. Feature and setting parity remains unverified. §§4.1.4 and 6.2 and Table 2 cover future features and small validation with and without them. Only CatBoostClassifier varied from small to full. No matched complete-impression budgets.
 
 <a id="r03"></a>
 ### R03. Learning to Rank for Information Retrieval
 
-Tie-Yan Liu. **Foundations and Trends in Information Retrieval 3(3), 2009**, 225–331. [DOI](https://doi.org/10.1561/1500000016), [текст издателя](https://www.nowpublishers.com/article/DownloadSummary/INR-016).
+Tie-Yan Liu. **Foundations and Trends in Information Retrieval 3(3), 2009**, 225–331. [DOI](https://doi.org/10.1561/1500000016), [publisher text](https://www.nowpublishers.com/article/DownloadSummary/INR-016).
 
-Обзор и сравнительная часть: §§2–4 — pointwise/pairwise/listwise; §6 — LETOR, документы по запросам, готовые признаки и relevance judgments, общие пятифолдовые разбиения 3/1/1 для train/validation/test. Сопоставляются regression, Ranking SVM/RankBoost/FRank, ListNet/AdaRank/SVM-map; P@k, MAP, NDCG@k в табл. 6.5–6.11. Разные алгоритмы и настройки, новостных показов нет. Доли обучения не варьируются; это основание таксономии, а не универсальная иерархия целей.
+§§2–4 review pointwise, pairwise and listwise methods. §6 uses LETOR query groups, predefined features, relevance judgments and shared five-fold 3/1/1 train/validation/test splits. Tables 6.5–6.11 compare regression, Ranking SVM/RankBoost/FRank and ListNet/AdaRank/SVM-map using P@k, MAP and NDCG@k. Algorithms and settings vary. No news impressions or varying training fractions. This supports a taxonomy without establishing a universal ordering of objectives.
 
 <a id="r04"></a>
 ### R04. From RankNet to LambdaRank to LambdaMART: An Overview
 
-Christopher J. C. Burges. **Microsoft Research, MSR-TR-2010-82, 2010**. [Страница отчёта](https://www.microsoft.com/en-us/research/publication/from-ranknet-to-lambdarank-to-lambdamart-an-overview/), [PDF](https://www.microsoft.com/en-us/research/wp-content/uploads/2016/02/MSR-TR-2010-82.pdf).
+Christopher J. C. Burges. **Microsoft Research, MSR-TR-2010-82, 2010**. [report page](https://www.microsoft.com/en-us/research/publication/from-ranknet-to-lambdarank-to-lambdamart-an-overview/), [PDF](https://www.microsoft.com/en-us/research/wp-content/uploads/2016/02/MSR-TR-2010-82.pdf).
 
-Методический отчёт, §§1–4: документы и query-document признаки сгруппированы по запросам; описаны парные потери, lambda-градиенты и деревья. Собственный новый датасет, split, общий экспериментальный тест, метрики с таблицами и бюджетная кривая не заданы. Источник объясняет связь цели с ранжированием, но не измеряет преимущество над классификатором или эффективность использования данных.
+§§1–4 describe documents and query-document features grouped by query, pairwise losses, lambda gradients and trees. This methods report provides no new dataset, split, common test, metric tables or budget curve. It explains ranking objectives without measuring data efficiency or an advantage over classification.
 
 <a id="r05"></a>
 ### R05. Unbiased Learning-to-Rank with Biased Feedback
 
-Thorsten Joachims, Adith Swaminathan, Tobias Schnabel. **WSDM 2017**, 781–789. [DOI](https://doi.org/10.1145/3018661.3018699), [авторский PDF](https://www.cs.cornell.edu/people/tj/publications/joachims_etal_17a.pdf).
+Thorsten Joachims, Adith Swaminathan, Tobias Schnabel. **WSDM 2017**, 781–789. [DOI](https://doi.org/10.1145/3018661.3018699), [author PDF](https://www.cs.cornell.edu/people/tj/publications/joachims_etal_17a.pdf).
 
-§7.1: Yahoo LTR Challenge set 1, исходные train/validation/test, готовые query-document признаки, бинаризация оценок; клики симулируются через production ranker и модель просмотра. §7.2, рис. 1: средний ранг релевантных документов против числа training clicks; общий relevance test для Propensity SVM-Rank, naive SVM-Rank и full-information ориентира. §7.3 — отдельный реальный click-log опыт. Бюджет — клики, не показы; сравниваются варианты ранжировщика. Синтетическая модель смещений не доказывает конкретную величину смещения MIND.
+§7.1 uses Yahoo LTR Challenge set 1, original splits, query-document features and binarized judgments. A production ranker and examination model simulate clicks. §7.2, Fig. 1 plots mean rank of relevant documents against training clicks on a common relevance test for Propensity SVM-Rank, naive SVM-Rank and a full-information reference. §7.3 includes a separate real-log study. The budget counts clicks and compares rankers. Simulated bias cannot establish its magnitude on MIND.
 
 <a id="r06"></a>
 ### R06. Learning to Rank using Gradient Descent
 
 Chris Burges, Tal Shaked, Erin Renshaw, Ari Lazier, Matt Deeds, Nicole Hamilton, Greg Hullender. **ICML 2005**, 89–96. [DOI](https://doi.org/10.1145/1102351.1102363), [PDF proceedings](https://icml.cc/Conferences/2005/proceedings/papers/012_LearningToRank_BurgesEtAl.pdf).
 
-RankNet: парное обучение по query-document признакам. §6: закрытые поисковые данные, 17 004 запроса, до 1000 документов на запрос, 569 признаков, ручные оценки; случайное разбиение запросов 2/3 train, 1/6 validation, 1/6 test. Общий тест вариантов RankNet, NDCG@15 (§6.1), число эпох выбирается по validation. §5 содержит toy-опыты с числом примеров, но не кривую независимого classifier против ranker на равных бюджетах. Закрытый search corpus и ручные оценки ограничивают перенос на кликовые новости.
+RankNet learns pairwise from query-document features. §6 uses private search data with 17,004 queries, up to 1,000 documents per query, 569 features and manual judgments. Queries were split randomly into 2/3 training, 1/6 validation and 1/6 test. RankNet variants shared a test with NDCG@15 (§6.1) and validation-based epoch selection. §5 varies toy example counts without matched standalone classifier and ranker curves. Private search data and manual judgments limit transfer to news clicks.
 
 <a id="r07"></a>
 ### R07. Learning to Rank: From Pairwise Approach to Listwise Approach
 
-Zhe Cao, Tao Qin, Tie-Yan Liu, Ming-Feng Tsai, Hang Li. **ICML 2007**, 129–136. [DOI](https://doi.org/10.1145/1273496.1273513), [библиография ML Anthology](https://mlanthology.org/icml/2007/cao2007icml-learning/), [полный технический отчёт MSR-TR-2007-40](https://www.microsoft.com/en-us/research/wp-content/uploads/2016/02/tr-2007-40.pdf).
+Zhe Cao, Tao Qin, Tie-Yan Liu, Ming-Feng Tsai, Hang Li. **ICML 2007**, 129–136. [DOI](https://doi.org/10.1145/1273496.1273513), [ML Anthology record](https://mlanthology.org/icml/2007/cao2007icml-learning/), [full report MSR-TR-2007-40](https://www.microsoft.com/en-us/research/wp-content/uploads/2016/02/tr-2007-40.pdf).
 
-ListNet использует распределение по списку; сопоставляется с RankNet/RankSVM/RankBoost на query-document признаках. §§6.1–6.2 отчёта: TREC Web 2003 и OHSUMED — 5-fold 3/1/1, CSearch — случайные трети train/validation/test; общий тест внутри коллекции, RankSVM на CSearch не запускался. Метрики MAP и NDCG; таблица 1 — фиксированный объём, не кривая бюджета. Запросы/документы и экспертная релевантность отличаются от показов/кликов, временная оценка не задана.
+ListNet uses a list distribution and compares with RankNet/RankSVM/RankBoost on query-document features. Report §§6.1–6.2 use five-fold 3/1/1 splits for TREC Web 2003 and OHSUMED, and random thirds for CSearch training, validation and testing. Models shared tests within collections. RankSVM omitted CSearch. Table 1 reports MAP and NDCG at fixed size. Expert judgments on query-document pairs differ from clicks on impressions. Temporal evaluation is unspecified.
 
 <a id="r08"></a>
 ### R08. Neural News Recommendation with Attentive Multi-View Learning
 
 Chuhan Wu, Fangzhao Wu, Mingxiao An, Jianqiang Huang, Yongfeng Huang, Xing Xie. **IJCAI 2019**, 3863–3869. [DOI](https://doi.org/10.24963/ijcai.2019/536), [PDF](https://www.ijcai.org/proceedings/2019/0536.pdf).
 
-NAML: собственные MSN логи 13.12.2018–12.01.2019; последняя неделя test, случайные 10% раннего train — validation (§4.1). Кандидаты показов; title/body/category и история, multi-view attention. Обучение использует положительную новость и K=4 некликнутых из того же показа (§3.3). Общий test baseline-моделей, AUC/MRR/nDCG@5/10 и 10 повторов (табл. 1–2). Бюджет не варьируется. Данные не являются официальным MIND; изменение архитектуры и признаков не изолирует влияние цели.
+NAML used private MSN logs from December 13, 2018 to January 12, 2019, testing on the last week and validating on a random 10% of earlier training data (§4.1). Multi-view attention combined titles, bodies, categories and history. Training paired a clicked article with K=4 unclicked articles from the impression (§3.3). Tables 1–2 report common baseline tests, AUC/MRR/nDCG@5/10 and 10 runs. The budget was fixed. These logs differ from official MIND and architectural and feature changes confound objective effects.
 
 <a id="r09"></a>
 ### R09. Neural News Recommendation with Multi-Head Self-Attention
 
 Chuhan Wu, Fangzhao Wu, Suyu Ge, Tao Qi, Yongfeng Huang, Xing Xie. **EMNLP-IJCNLP 2019**, 6389–6394. [DOI](https://doi.org/10.18653/v1/D19-1671), [PDF](https://aclanthology.org/D19-1671.pdf).
 
-NRMS: собственные MSN логи 13.12.2018–12.01.2019, последняя неделя test, 10% остального train случайно на validation (§3.1). Заголовки и предшествующая история кодируются self-attention; softmax по клику и K=4 некликам того же показа (§2.3). Общий тест моделей, AUC/MRR/nDCG@5/10, среднее 10 повторов (табл. 2). Это не официальный MIND и не независимый бинарный logloss; кривой по долям показов нет.
+NRMS used private MSN logs from December 13, 2018 to January 12, 2019. The last week supplied testing and a random 10% of the remainder supplied validation (§3.1). Self-attention encoded titles and prior history. Softmax covered a click and K=4 non-clicks from the impression (§2.3). Table 2 reports shared-test AUC/MRR/nDCG@5/10 averaged over 10 runs. No official MIND data, independent binary log loss or impression fraction curve.
 
 <a id="r10"></a>
 ### R10. Neural News Recommendation with Long- and Short-term User Representations
 
 Mingxiao An, Fangzhao Wu, Chuhan Wu, Kun Zhang, Zheng Liu, Xing Xie. **ACL 2019**, 336–345. [DOI](https://doi.org/10.18653/v1/P19-1033), [PDF](https://aclanthology.org/P19-1033.pdf).
 
-LSTUR: собственные MSN логи 23.12.2018–19.01.2019; три недели train, последняя test, 10% train случайно для validation; история предыдущих семи дней (§4.1). Заголовок/рубрики, GRU короткого интереса и user-ID embedding долгого; K=4 некликнутых новости из показа и softmax (§3.3). Общий тест baseline-моделей; AUC/MRR/nDCG, 10 повторов, табл. 1–2. Бюджет не варьируется; это сравнение представлений на другом MSN периоде, с ID-признаками, а не наша контролируемая пара.
+LSTUR used private MSN logs from December 23, 2018 to January 19, 2019, three training weeks, the final test week, random 10% training validation and seven days of prior history (§4.1). Features included titles and categories, a GRU for short-term interest and user ID embeddings for long-term interest. Softmax included K=4 unclicked articles per impression (§3.3). Tables 1–2 report shared baseline tests, AUC/MRR/nDCG and 10 runs. The fixed-budget comparison varies representations on a different MSN period with ID features.
 
 <a id="r11"></a>
 ### R11. UNBERT: User-News Matching BERT for News Recommendation
 
 Qi Zhang, Jingjie Li, Qinglin Jia, Chuyuan Wang, Jieming Zhu, Zhaowei Wang, Xiuqiang He. **IJCAI 2021**, 3356–3362. [DOI](https://doi.org/10.24963/ijcai.2021/462), [PDF](https://www.ijcai.org/proceedings/2021/0462.pdf).
 
-§4, табл. 1–3: MIND large и вариант small авторского протокола; small нельзя отождествлять с опубликованным архивом нашего пилота без проверки списков ID. Признаки — заголовки, BERT word/news-level matching и история; baseline-модели используют тот же title-only корпус, но другие представления. Negative sampling ratio 4, настройка по dev, общий benchmark-test; AUC/MRR/nDCG@5/10 усредняются по показам. Бюджет показов и контраст целей не варьируются. Ни dev, ни опубликованные числа не используются для настройки нашего пилота.
+§4, Tables 1–3 cover MIND large and the authors' small variant. Check IDs before equating it with the pilot release. BERT matches titles and history at word and article levels. Baselines share the title-only corpus but differ in representation. Negative sampling ratio 4, dev tuning and a shared benchmark test yield impression-averaged AUC/MRR/nDCG@5/10. No impression budget or objective contrast variation. Neither dev nor these values informed pilot tuning.
 
 <a id="r12"></a>
 ### R12. EB-NeRD: a large-scale dataset for news recommendation
 
-Johannes Kruse, Kasper Lindskow, Saikishore Kalloori, Marco Polignano, Claudio Pomo, Abhishek Srivastava, Anshuk Uppal, Michael Riis Andersen, Jes Frellsen. **ACM RecSys Challenge 2024**. [DOI](https://doi.org/10.1145/3687151.3687152), [полный текст DTU](https://backend.orbit.dtu.dk/ws/portalfiles/portal/380286489/3687151.3687152.pdf).
+Johannes Kruse, Kasper Lindskow, Saikishore Kalloori, Marco Polignano, Claudio Pomo, Abhishek Srivastava, Anshuk Uppal, Michael Riis Andersen, Jes Frellsen. **ACM RecSys Challenge 2024**. [DOI](https://doi.org/10.1145/3687151.3687152), [DTU full text](https://backend.orbit.dtu.dk/ws/portalfiles/portal/380286489/3687151.3687152.pdf).
 
-§2.3.1: датский издатель Ekstra Bladet; каждый train/validation/test split имеет семидневные impression logs и 21 день предшествующей истории. Кандидаты — in-view статьи; метаданные/тексты и пользовательский контекст. Табл. 2: 37 966 985 показов, 1 103 602 пользователя, 125 541 статья. §3 описывает challenge-системы и beyond-accuracy; AUC служит метрикой соревнования. Общая площадка оценки не обеспечивает одинаковых признаков и обработки у команд. Бюджет не варьируется; это протокол другого датасета, не head-to-head эксперимент.
+§2.3.1 describes Danish publisher Ekstra Bladet. Each train/validation/test split has seven days of impression logs and 21 days of preceding history, with in-view articles, metadata, texts and user context. Table 2 reports 37,966,985 impressions, 1,103,602 users and 125,541 articles. §3 covers challenge systems and beyond-accuracy evaluation. AUC determined competition performance. Teams shared evaluation but could vary features and preprocessing. The protocol uses a fixed budget without a controlled head-to-head comparison.
 
 <a id="r13"></a>
 ### R13. Efficient Pointwise-Pairwise Learning-to-Rank for News Recommendation
 
 Nithish Kannen, Yao Ma, Gerrit J. J. Van Den Burg, Jean Baptiste Faddoul. **Findings of EMNLP 2024**, 12403–12418. [DOI](https://doi.org/10.18653/v1/2024.findings-emnlp.723), [PDF](https://aclanthology.org/2024.findings-emnlp.723.pdf).
 
-GLIMPSE: MIND-Small train, общий MIND test; история и тексты, multitask Flan-T5 (§§2, 4.1). Pointwise-порядок уточняется right-to-left парными проходами. §4.4, табл. 3: бюджеты pointwise datapoints и pairwise data не равны (числа ниже); сохранение целых показов не установлено. AUC/MRR/nDCG@5/10; изучается гибридный inference, а не независимые модели с одинаковым обучением. §7 ограничивает ожидаемый выигрыш.
+GLIMPSE used MIND-Small training, a shared MIND test, history, texts and multitask Flan-T5 (§§2, 4.1). Right-to-left pairwise passes refined pointwise order. §4.4, Table 3 reports unequal pointwise and pairwise budgets (below). Complete impression retention is unclear. AUC/MRR/nDCG@5/10 evaluate hybrid inference. The design lacks independently trained models with matched supervision. §7 qualifies expected gains.
 
 <a id="r14"></a>
 ### R14. Harnessing Temporal Dynamics and Content: An Ensemble of Gradient Boosting Machines for News Recommendation
 
-Tomomu Iwai, Akihiro Tomita, Tomoyuki Arai, Hiroki Ogawa, Takuma Saito. **ACM RecSys Challenge 2024**. [DOI](https://doi.org/10.1145/3687151.3687159), [официальный PDF](https://recsys.eb.dk/recsys-eb-dk/assets/pdf/papers/Iwai.pdf).
+Tomomu Iwai, Akihiro Tomita, Tomoyuki Arai, Hiroki Ogawa, Takuma Saito. **ACM RecSys Challenge 2024**. [DOI](https://doi.org/10.1145/3687151.3687159), [official PDF](https://recsys.eb.dk/recsys-eb-dk/assets/pdf/papers/Iwai.pdf).
 
-§§2–4: EB-NeRD challenge train/validation/test, in-view кандидаты и LightGBM-система; временные, текстовые и history-based признаки. §3.2: ансамбль обучается по случайным частям таблицы. §4.4, рис. 2 показывает AUC против числа **строк-кандидатов**, без отдельного classifier/ranker контраста и без подтверждения бюджета целых показов. Улучшение замедляется после примерно 10 млн строк; точные координаты не оцифрованы. Табл. 1 показывает влияние удаления признаков будущих in-view событий. Кривая одной системы и правила challenge ограничивают перенос результата.
+§§2–4 cover EB-NeRD challenge splits, in-view candidates and LightGBM with temporal, textual and history features. §3.2 trains an ensemble on random table partitions. §4.4, Fig. 2 plots AUC against **candidate rows** without an objective contrast or confirmed whole-impression sampling. Gains slow after roughly 10 million rows. Coordinates were not digitized. Table 1 examines removal of future in-view features. One system and challenge-specific rules limit transfer.
 
 <a id="r15"></a>
 ### R15. Pairwise learning to rank by neural networks revisited: reconstruction, theoretical analysis and practical performance
 
-Marius Köppel, Alexander Segner, Martin Wagener, Lukas Pensel, Andreas Karwath, Stefan Kramer. **Machine Learning 114, article 112, 2025**; опубликована 4 марта. [DOI / полный текст](https://doi.org/10.1007/s10994-024-06644-6).
+Marius Köppel, Alexander Segner, Martin Wagener, Lukas Pensel, Andreas Karwath, Stefan Kramer. **Machine Learning 114, article 112, 2025**, published March 4. [DOI / full text](https://doi.org/10.1007/s10994-024-06644-6).
 
-§§4–5: RankNet*, RankNet, LambdaRank, ListNet; синтетические данные и поисковые коллекции MSLR-WEB10K/MQ2007/MQ2008 с query-document признаками. MSLR — заданные folds, общий test моделей. §5.4, рис. 5: изменение количества training instances; NDCG@10 для MSLR и NDCG@20 synthetic, качественный анализ кривых. Точные значения с рисунка не извлекались. Нет независимого бинарного classifier на новостях; документы/пары и synthetic объём не эквивалентны целым показам. Более ранняя конференционная версия не считается второй работой.
+§§4–5 cover RankNet*, RankNet, LambdaRank and ListNet on synthetic data and MSLR-WEB10K/MQ2007/MQ2008 query-document features. MSLR uses predefined folds and shared testing. §5.4, Fig. 5 varies training instances with NDCG@10 for MSLR and NDCG@20 for synthetic data. Curves were interpreted qualitatively without extracting exact values. No standalone binary news classifier. Documents, pairs and synthetic volume differ from impressions. The prior conference version counts once.
 
 <a id="r16"></a>
 ### R16. Scaling Laws for Cross-Encoder Reranking
 
-Rahul Seetharaman, Aman Bansal, Hamed Zamani, Kaustubh Dhole. **arXiv:2603.04816v2, 2026**, препринт: v1 — 5 марта, v2 — 18 апреля. [Версия v2](https://arxiv.org/abs/2603.04816v2), [полный текст](https://arxiv.org/html/2603.04816v2).
+Rahul Seetharaman, Aman Bansal, Hamed Zamani, Kaustubh Dhole. **arXiv:2603.04816v2, 2026**, preprint v1 on March 5, v2 on April 18. [Version v2](https://arxiv.org/abs/2603.04816v2), [full text](https://arxiv.org/html/2603.04816v2).
 
-§§3–6: поисковые cross-encoder rerankers, MS MARCO; BCE pointwise, RankNet pairwise, ListNet listwise. Варьируются размер модели и training exposure; оценка на общем BM25 top-100, MSMARCO-dev и TREC DL, в том числе NDCG@10. §5: pointwise batch 128, pair/list — 16 запросов с 1 positive и 10 negatives, одна эпоха. Представления обучаются, состав батча и exposure различаются; это не равные количества уникальных показов. Работа близка сравнением целей и масштабирования, но домен — поиск. Версия и предварительный статус существенны: не установленный SOTA и не подтверждение зависимости для XGBoost/MIND.
+§§3–6 compare pointwise BCE, pairwise RankNet and listwise ListNet search cross-encoders on MS MARCO. Model size and exposure vary. Evaluation uses shared BM25 top-100 candidates on MSMARCO-dev and TREC DL, including NDCG@10. §5 uses pointwise batches of 128 and pair/list batches of 16 queries with 1 positive and 10 negatives over one epoch. Learned representations, batches and exposure differ. These budgets cannot establish equal unique impressions. The preprint addresses objective scaling in search without establishing current SOTA or the XGBoost/MIND relationship.
 
 <a id="r17"></a>
 ### R17. Towards Minimal Necessary Data: The Case for Analyzing Training Data Requirements of Recommender Algorithms
 
-Martha Larson, Alessandro Zito, Babak Loni, Paolo Cremonesi. **FATREC 2017**, workshop при RecSys. [DOI](https://doi.org/10.18122/B2VX12), [полный текст](https://pdfs.semanticscholar.org/72ae/9267e1058c8c16dcd30d2c794166d3dbd27c.pdf).
+Martha Larson, Alessandro Zito, Babak Loni, Paolo Cremonesi. **FATREC 2017**, RecSys workshop. [DOI](https://doi.org/10.18122/B2VX12), [full text](https://pdfs.semanticscholar.org/72ae/9267e1058c8c16dcd30d2c794166d3dbd27c.pdf).
 
-§§4–5: MovieLens 10M, Netflix и Amazon; latent-factor модели обучаются по взаимодействиям. §4.3: 11 временных сегментов, sliding-window CV с последним сегментом на test и семью длинами предшествующего train. §5.3: BPR, отложенный положительный объект и 1000 sampled negatives, recall/MRR; это иной состав кандидатов, чем показанный список. Rating-модели оцениваются отдельно по RMSE. Общая оценка внутри опыта, но нет бинарного classifier против grouped ranker на одинаковых новостных признаках. Временное усечение одновременно меняет объём и свежесть.
+§§4–5 train latent-factor models on MovieLens 10M, Netflix and Amazon interactions. §4.3 uses 11 temporal segments, sliding-window CV, a final test segment and seven preceding training lengths. §5.3 evaluates BPR via recall/MRR on a held-out positive and 1,000 sampled negatives, unlike displayed lists. Rating models use RMSE separately. Within-experiment evaluation is shared but lacks a matched binary classifier and grouped ranker on news features. Temporal truncation changes size and recency together.
 
 <a id="r18"></a>
 ### R18. XGBoost: A Scalable Tree Boosting System
 
 Tianqi Chen, Carlos Guestrin. **KDD 2016**, 785–794. [DOI](https://doi.org/10.1145/2939672.2939785), [arXiv v3 / PDF](https://arxiv.org/pdf/1603.02754v3).
 
-§6.2: Allstate/Higgs — случайные train/evaluation; Yahoo LTRC — официальный split, документы по запросам с готовыми признаками; Criteo — CTR и временной контекст статистик. Classification и ranking поддерживаются системой, но таблица 4 сравнивает XGBoost с pGBRT на общем Yahoo test, NDCG@10, а не classifier с ranker. Изменение размера наборов служит анализу масштабирования; единицы — примеры/строки, не новостные показы. Статья обосновывает инструмент, а не наши современные параметры, заданные в конфигурации отдельно.
+§6.2 uses random Allstate/Higgs splits, official Yahoo LTRC query groups with predefined features and Criteo CTR with temporal statistics. The system supports classification and ranking. Table 4 compares XGBoost with pGBRT on shared Yahoo test NDCG@10. Dataset scaling uses examples or rows. The paper motivates the tool while configuration files specify the modern parameters separately.
 
 <a id="r19"></a>
 ### R19. Cumulated Gain-based Evaluation of IR Techniques
 
-Kalervo Järvelin, Jaana Kekäläinen. **ACM Transactions on Information Systems 20(4), 2002**, 422–446. [DOI](https://doi.org/10.1145/582415.582418), [копия первичного текста в университетском архиве](https://www.fi.muni.cz/~xkohout7/Research/clanky_cizi/evaluation/p422-jarvelin.pdf).
+Kalervo Järvelin, Jaana Kekäläinen. **ACM Transactions on Information Systems 20(4), 2002**, 422–446. [DOI](https://doi.org/10.1145/582415.582418), [university archive copy](https://www.fi.muni.cz/~xkohout7/Research/clanky_cizi/evaluation/p422-jarvelin.pdf).
 
-§2: накопленный выигрыш, дисконтирование и нормировка к идеальному порядку. §3: результаты TREC-7 для 20 запросов и graded relevance 0–3; общие оценённые документы, собственных обучаемых признаков, train split и бюджета нет. Сравниваются retrieval runs через CG/DCG/нормированные варианты. Историческая формула дисконтирования не тождественна всем современным NDCG-реализациям. Для пилота определяющими остаются явно записанная формула и исполняемые проверки, а не только ссылка на происхождение метрики.
+§2 defines cumulated gain, discounting and normalization by ideal order. §3 compares TREC-7 retrieval runs on 20 queries with graded relevance 0–3 using CG, DCG and normalized variants. The same judged documents support evaluation without learned features, a training split or budget. Historical discounting differs from some modern NDCG implementations. The pilot's explicit formula and executable checks define its metric.
 
-## Ближайшие аналоги: какие части вопроса закрыты
+## Coverage of the closest studies
 
-| Работа | Classification и ranking | Несколько объёмов | Равные бюджеты обеих целей | Общие признаки и кандидаты | Изменение разрыва |
+| Study | Classification and ranking | Multiple sizes | Equal budgets | Shared features and candidates | Gap change |
 |---|---|---|---|---|---|
-| R02 Alari | Да | Для одной цели | Не показано | См. карточку | Нет |
-| R13 GLIMPSE | Гибрид | Да | Нет | Общий test | Прирост refinement |
-| R14 Iwai | Одна LightGBM-система | Да, строки | Нет парного опыта | Внутренний опыт одной системы | Нет |
-| R15 Köppel | Несколько ранжировщиков | Да | Не наша пара целей | Поисковые признаки / synthetic | Не classifier-vs-ranker |
-| R16 Seetharaman | BCE / RankNet / ListNet | Exposure и model scale | Иная ось; разные батчи | Общий test; обучение формируется по цели | Scaling-анализ целей в другом домене |
+| R02 Alari | Yes | One objective | Unclear | See notes | No |
+| R13 GLIMPSE | Hybrid | Yes | No | Shared test | Refinement gain |
+| R14 Iwai | One LightGBM system | Yes, rows | No pairing | Within one system | No |
+| R15 Köppel | Several rankers | Yes | Different objectives | Search features / synthetic | No classifier vs. ranker |
+| R16 Seetharaman | BCE / RankNet / ListNet | Exposure and model scale | Different axis and batches | Shared test, objective-specific training | Objective scaling in another domain |
 
-Ограничения R02 и R13 не позволяют приписать опубликованные разницы одному изменению функции потерь при фиксированном бюджете. Проверка этого условия — обязательная часть следующего дизайна.
+R02 and R13 cannot attribute published differences solely to the loss at a fixed budget. The next design must check this condition.
 
-Для дальнейшего эксперимента предлагаем определить `Δ(b) = NDCG@5_rank(b) − NDCG@5_cls(b)` на одном отложенном наборе. Искомый контраст — `Δ(b₂) − Δ(b₁)`, с повторами выбора обучения. Этот дизайн — предложение проекта, не результат проведённого пилота и не утверждение из одной статьи.
+The proposed experiment defines `Δ(b) = NDCG@5_rank(b) − NDCG@5_cls(b)` on a common holdout and estimates `Δ(b₂) − Δ(b₁)` with repeated training subset selection. This is a project proposal beyond the completed pilot and the individual papers.
 
-## Проверяемые ориентиры качества
+## Verifiable performance benchmarks
 
-Числа ниже воспроизводят **разные** опубликованные протоколы. Они не образуют рейтинг и не задают целевое качество нашему пилоту. Шкала сохранена как в источнике; для MIND/GLIMPSE это процентные пункты в таблицах.
+These **different** published protocols provide context only. Avoid ranking them or using them as pilot targets. Values retain the original scale, including percentage points in the MIND and GLIMPSE tables.
 
-| Источник и точный срез | Модель / условие | Метрика и опубликованное значение | Локатор |
+| Source and split | Model or condition | Published metric | Location |
 |---|---|---|---|
-| MIND, исходный test статьи, Overall | NRMS | nDCG@5 **35.94**, AUC **67.76** | R01, §5.1, табл. 3 |
-| EB-NeRD, official test | CatBoost Ranker / Classifier | AUC **0.8422 / 0.8362**, MRR **0.6522 / 0.6401** | R02, табл. 1 |
-| MIND test, pointwise 5%, pairwise full | GLIMPSE pointwise inference / +1 RTL pair pass / +2 passes | nDCG@5 **27.48 / 30.12 / 30.52** | R13, §4.4, табл. 3 |
-| MIND test, pointwise 10%, pairwise full | GLIMPSE pointwise inference / +1 RTL pair pass | nDCG@5 **34.05 / 35.90** | R13, §4.4, табл. 3 |
+| MIND, original paper test, Overall | NRMS | nDCG@5 **35.94**, AUC **67.76** | R01, §5.1, Table 3 |
+| EB-NeRD, official test | CatBoost Ranker / Classifier | AUC **0.8422 / 0.8362**, MRR **0.6522 / 0.6401** | R02, Table 1 |
+| MIND test, pointwise 5%, pairwise full | GLIMPSE pointwise inference / +1 RTL pair pass / +2 passes | nDCG@5 **27.48 / 30.12 / 30.52** | R13, §4.4, Table 3 |
+| MIND test, pointwise 10%, pairwise full | GLIMPSE pointwise inference / +1 RTL pair pass | nDCG@5 **34.05 / 35.90** | R13, §4.4, Table 3 |
 
-У R13 таблица сравнивает способы inference multitask-модели. Разницы после одного прохода — **2.64** и **1.85 процентного пункта nDCG@5**; это наша арифметика по табл. 3, а не равнобюджетный эффект. Метрики разных типов нельзя подменять друг другом.
+R13 compares multitask inference modes. Subtracting the values in Table 3 gives **2.64** and **1.85 percentage points of nDCG@5** after one pass. Budgets differ. Metrics are not interchangeable.
 
-Для нашего **train-only**, позднего holdout 2019-11-14, простых четырёх признаков и выборки 12 669 показов уже сохранены NDCG@5 **0.247779141316** и **0.250704931493**, `rank − cls = +0.002925790177` ([отчёт пилота](../results/mind-small-10pct/README.md)). Статистическая значимость и зависимость от бюджета этим прогоном не проверялись. Мы не использовали официальный dev для обучения, настройки или оценки пилота; чтение чужих протоколов не меняет этот факт.
+The **train-only** pilot used the November 14, 2019 holdout, four simple features and 12,669 training impressions. Recorded NDCG@5 values were **0.247779141316** and **0.250704931493**, `rank − cls = +0.002925790177` ([pilot report](../results/mind-small-10pct/README.md)). The run tested neither significance nor budget dependence. Official dev played no part in training, tuning or evaluation regardless of protocols reviewed.
 
-**Актуальный SOTA не установлен.** [Официальная таблица MIND](https://msnews.github.io/#leaderboard) просмотрена, но лидерборд сам по себе не подтверждает воспроизводимый протокол каждой команды и сопоставимость с нашим holdout. Обзор не объявляет ни одну из перечисленных работ текущим лучшим методом.
+**Current SOTA remains unverified.** The [official MIND leaderboard](https://msnews.github.io/#leaderboard) alone cannot establish reproducible team protocols or comparability with this holdout. No listed study is designated the current best method.
 
-## Метрики и требования к воспроизводимости
+## Metrics and reproducibility requirements
 
-[Официальный MIND scorer](https://github.com/msnews/MIND/blob/master/evaluate.py) считает NDCG внутри показа и усредняет результаты; gain `2^y−1` при бинарных метках равен `y`, discount — `log2(rank+1)`. Его `mrr_score` усредняет обратные ранги **всех кликов** внутри показа; это не автоматически reciprocal rank первого клика. Обработка ties и пустых/непригодных групп тоже должна быть определена явно. Статья R01 перечисляет метрики, но точную современную реализацию следует проверять по коду и версии.
+The [official MIND scorer](https://github.com/msnews/MIND/blob/master/evaluate.py) averages within-impression NDCG. Gain `2^y−1` equals `y` for binary labels and discount is `log2(rank+1)`. Its `mrr_score` averages reciprocal ranks of **all clicks** within an impression, which may differ from the first click's reciprocal rank. Specify ties and empty or ineligible groups explicitly. R01 names the metrics. Check exact implementation against versioned code.
 
-Наши требования к следующему эксперименту:
+Requirements for the next experiment
 
-1. **Фиксировать наблюдения.** Архив и SHA-256, парсер/исключения целых показов, общий поздний holdout, отсутствие общих impression IDs; не смешивать архив release и авторские подвыборки под названием small.
-2. **Задать единицу бюджета.** Доли считать по пригодным целым показам после validation/context. Сохранить списки ID, правило округления, дневные страты, seed и фактическую долю. Для кривых предпочтительны заранее заданные вложенные выборки; это новый дизайн, не часть завершённого одного бюджета.
-3. **Удержать признаки общими.** Одна таблица до выбора бюджета, без метки, исходной позиции и сырых ID в X. Контекст/словари и future-event invariance проверять отдельно; общие кандидаты при оценке не означают общих признаков при обучении.
-4. **Разделить цель и ресурсы.** Сохранить tree parameters, CPU/thread count, версии и pair construction. Одинаковое число деревьев не делает равным compute; показывать и качество по объёму, и время/RSS.
-5. **Оценивать парно.** Общие ключи `(impression_id, news_id)`, конечные scores, одинаковые метки, единый независимый от метки SHA-256 tie key, macro-NDCG@5 по показам. Исполняемые примеры: один клик первым → 1; вторым → `1/log2(3)`.
-6. **Различать два повтора.** Одинаковые seed/данные проверяют техническую повторяемость; разные заранее заданные выборки/seed оценивают изменчивость результата. Для вывода о `Δ(b₂)−Δ(b₁)` одного детерминированного повтора недостаточно.
-7. **Сообщать неопределённость.** Сохранить результаты по показам локально; при интервальной оценке применять одну и ту же выборку групп к обеим моделям. Пользователи и время создают зависимости, поэтому единицу resampling и границы интерпретации надо обосновать до оценки.
-8. **Публиковать проверяемое.** Команды, code commit, конфигурации, агрегированный аудит и ID выборок; исходные журналы, персональные истории и артефакты по кандидатам оставлять вне публичного Git. Уровни бюджета и подбор параметров не выбирать по итоговому test.
+1. **Freeze observations.** Record archive and SHA-256, parser, whole-impression exclusions, shared late holdout and disjoint impression IDs. Distinguish the release archive from authors' small subsets.
+2. **Define the budget unit.** Use eligible complete impressions after validation/context separation. Save ID lists, rounding, daily strata, seeds and actual fraction. Prespecify nested samples for future curves. The completed pilot had one budget.
+3. **Share features.** Build one table before sampling. Exclude labels, original positions and raw IDs from X. Test context, vocabularies and future-event invariance separately. Shared evaluation candidates do not guarantee identical training features.
+4. **Separate objectives and resources.** Save tree parameters, CPU/thread counts, versions and pair construction. Equal tree counts need not equalize compute. Report performance by volume alongside time/RSS.
+5. **Pair evaluations.** Require shared `(impression_id, news_id)` keys, finite scores, identical labels, one label-independent SHA-256 tie key and macro NDCG@5 over impressions. Test one click ranked first → 1 and second → `1/log2(3)`.
+6. **Distinguish repeat types.** Identical seeds and data test technical repeatability. Different prespecified samples and seeds measure variability. One deterministic repeat cannot establish `Δ(b₂)−Δ(b₁)`.
+7. **Report uncertainty.** Keep per-impression results local. Share resampled groups across models for intervals. Justify resampling units and interpretation limits before evaluation given user and temporal dependencies.
+8. **Publish verifiable artifacts.** Include commands, commit, configurations, aggregate audit and sample IDs. Keep raw logs, personal histories and candidate artifacts outside public Git. Never choose budgets or parameters using final test results.
 
-Клик — поведенческий отклик при определённой экспозиции. R05 обосновывает необходимость учитывать position/exposure bias; без propensities этот обзор не предлагает считать кликовые оценки несмещённой истинной релевантностью.
+A click is a behavioral response under specific exposure. R05 motivates accounting for position and exposure bias. Without propensities, click scores cannot be assumed to represent unbiased true relevance.
 
-## Границы выполненного этапа
+## Scope of this stage
 
-Открытые первоисточники, запросы, доступные площадки, ограничения доступа и дедупликация описаны в [журнале](literature-search-log.md). Свежие препринты проверялись отдельно за **11.12.2025–11.12.2026**, современные работы — за **2022–2026**; старые источники включены для таксономии, метрик и протоколов. Направленный поиск и проход по ссылкам не дают полноты Scopus/WoS или всех цитирований.
+The [log](literature-search-log.md) documents primary texts, queries, platforms, access limits and deduplication. Separate checks covered preprints from **December 11, 2025 through December 11, 2026** and recent work from **2022–2026**. Earlier papers supply taxonomy, metrics and protocols. Targeted searches and citation tracing cannot ensure exhaustive Scopus/WoS or citation coverage.
 
-Результат этапа — проверенная карта работ и требований к эксперименту. Оценка новизны, выбор журналов, новый подбор параметров и обучение на дополнительных бюджетах остаются следующими этапами.
+This stage maps verified studies and experimental requirements. Novelty assessment, journal selection, new tuning and additional training budgets remain for later stages.

@@ -1,20 +1,20 @@
-# Этап 05. Проверка анализа и готовность протокола
+# Stage 05. Analysis verification and protocol readiness
 
-**11.12.2026 · `internal_smoke` · технические проверки прошли, научные решения ожидают согласования.** Анализатор прочитал сохранённые результаты, три оценки контраста совпали в пределах `1e-12`. Аудит двух входов проверен только на искусственных файлах. Официальный dev не скачивали и не читали. Пилот, обзор и основную сетку не запускали.
+**December 11, 2026 · `internal_smoke` · Technical checks passed. Scientific decisions pending.** The analyzer read saved results. Three contrast estimates agreed within `1e-12`. Only synthetic files exercised the two-input audit. The team neither downloaded nor opened official dev. It did not repeat the pilot or review or run the main grid.
 
-[Задание](05-analysis-and-protocol.md) выполнено напрямую в `main` вместо двух PR. Коммиты: [анализатор и подготовка среза](https://github.com/XTerris/news-ranking-models-comparison/commit/18ab93772771882a7205fc5bb62eb5f8b2522094), [аудит, признаки и протокол](https://github.com/XTerris/news-ranking-models-comparison/commit/8ba5ce8194e204cb823672a5223e98dae9f3a0d7), [дополнительные проверки входа](https://github.com/XTerris/news-ranking-models-comparison/commit/b76c5a3e018e29faea39e8acd0c54311fd178179).
+The [assignment](05-analysis-and-protocol.md) went directly into `main` instead of two PRs. See [analyzer and slice preparation](https://github.com/XTerris/news-ranking-models-comparison/commit/18ab93772771882a7205fc5bb62eb5f8b2522094), [audit, features and protocol](https://github.com/XTerris/news-ranking-models-comparison/commit/8ba5ce8194e204cb823672a5223e98dae9f3a0d7) and [additional input checks](https://github.com/XTerris/news-ranking-models-comparison/commit/b76c5a3e018e29faea39e8acd0c54311fd178179).
 
-## После ревью 11.12.2026
+## After the December 11, 2026 review
 
-[Замечания](05-review-notes.md) к `16ab199` и [исправления с тестами](https://github.com/XTerris/news-ranking-models-comparison/commit/79929b7a64e44ec641e2f48b47f6a9bb48359cd0). Результаты первоначального запуска ниже относятся к схеме 1. В новой схеме 2 runner сохраняет SHA-256 каждого `predictions.npz` в соответствующем `result.json`. Анализатор сверяет хеш перед чтением баллов и по-прежнему пересчитывает NDCG. Хеш выявляет повреждение или подмену NPZ при неизменном эталоне, но не удостоверяет подлинность всего каталога. Порядок строк TSV по-прежнему не важен.
+See [review notes](05-review-notes.md) on `16ab199` and [fixes with tests](https://github.com/XTerris/news-ranking-models-comparison/commit/79929b7a64e44ec641e2f48b47f6a9bb48359cd0). The original run below used schema 1. In schema 2 the runner records each `predictions.npz` SHA-256 in its `result.json`. The analyzer verifies the hash before reading scores and still recomputes NDCG. An unchanged reference detects corrupted or substituted NPZ files without authenticating the whole directory. TSV row order remains irrelevant.
 
-На синтетической копии до исправлений три новых теста завершились с `DID NOT RAISE ValueError`. После исправлений анализатор:
+Before the fixes three new synthetic tests ended with `DID NOT RAISE ValueError`. The revised analyzer
 
-- принимает новый запуск с двумя seed и четырьмя деревьями, записывает `runner_schema_version: 2` и `predictions_sha256_verified: true`;
-- отклоняет файл с `score * 0.5` и указывает путь к NPZ. Тест отдельно подтвердил изменение баллов при сохранении ключей, меток, рангов и NDCG каждого показа;
-- отклоняет `rank:pairwise` и `binary:hinge`, даже когда конфигурация согласована со всеми результатами модели. В `analysis.json` поле `objectives` содержит проверенные по итоговым параметрам цели `classifier: binary:logistic` и `ranker: rank:ndcg`. Это проверка метаданных.
+- accepts a new two-seed, four-tree run and writes `runner_schema_version: 2` and `predictions_sha256_verified: true`
+- rejects a file with `score * 0.5` and reports the NPZ path. The test confirmed changed scores with identical keys, labels, ranks and per-impression NDCG
+- rejects `rank:pairwise` and `binary:hinge` even when all model results match the configuration. In `analysis.json`, `objectives` records objectives `classifier: binary:logistic` and `ranker: rank:ndcg` verified against final parameters. This is a metadata check.
 
-Фактический вывод для кода `79929b7a64e44ec641e2f48b47f6a9bb48359cd0`:
+Actual output for `79929b7a64e44ec641e2f48b47f6a9bb48359cd0`
 
 ```text
 $ uv sync --frozen
@@ -28,18 +28,18 @@ $ uv run --frozen pytest -q
 $ git diff --check
 ```
 
-`git diff --check` завершился с кодом 0 без вывода. Старый `internal_smoke` без флага отклонён с сообщением `Schema 1 lacks prediction SHA-256; use --allow-legacy for limited verification`. Для чтения **только ранее сохранённого запуска схемы 1**:
+`git diff --check` exited silently with code 0. Without the flag the old `internal_smoke` failed with `Schema 1 lacks prediction SHA-256; use --allow-legacy for limited verification`. To read **only the saved schema 1 run**, use
 
 ```bash
 uv run --frozen python -m mind_pilot.analyze --run runs/internal-smoke \
   --output runs/legacy-review --allow-legacy
 ```
 
-Все 13 полей предыдущего JSON совпали, включая контраст и границы интервала. Добавились `runner_schema_version: 1`, `predictions_sha256_verified: false` и `objectives`. Исходные хеши предсказаний для этого запуска неизвестны, задним числом их не записывали. Флаг не отключает проверку в схеме 2. Повторного обучения на MIND не было.
+All 13 previous JSON fields matched, including contrast and interval endpoints. New fields were `runner_schema_version: 1`, `predictions_sha256_verified: false` and `objectives`. Original prediction hashes remain unknown and were never backfilled. The flag preserves schema 2 verification. No MIND retraining took place.
 
-## Воспроизведение
+## Reproduction
 
-Запускать из корня проекта. Нужны два распакованных TSV официального train в `data/raw`. Каталоги назначения должны быть новыми. Если сохранённый запуск `post_pilot` уже есть, достаточно последней команды с его путём. Формат старого пилота не подходит.
+Run from the project root with two extracted official train TSVs in `data/raw` and new output directories. For an existing `post_pilot` run, only the last command with its path is necessary. The original pilot format is incompatible.
 
 ```bash
 uv sync --frozen
@@ -56,49 +56,49 @@ git diff --check
   --run runs/internal-smoke --output runs/internal-analysis
 ```
 
-`/usr/bin/time -l` относится к macOS, для запуска без замеров его можно убрать. На Apple M4 Pro, macOS 15.8.3, Python 3.12.12, NumPy 2.5.5, pandas 3.1.2, XGBoost 3.4.1:
+Omit the macOS-specific `/usr/bin/time -l` when timing is unnecessary. Measurements used Apple M4 Pro, macOS 15.8.3, Python 3.12.12, NumPy 2.5.5, pandas 3.1.2 and XGBoost 3.4.1.
 
-| Команда | Время, с | Максимум RSS, МиБ |
+| Command | Time, s | Peak RSS, MiB |
 |---|---:|---:|
-| Подготовка среза | 5.37 | 826.73 |
-| Runner, 10 обучений | 8.50 | 151.38 |
-| Анализ | 0.71 | 92.92 |
+| Slice preparation | 5.37 | 826.73 |
+| Runner, 10 fits | 8.50 | 151.38 |
+| Analysis | 0.71 | 92.92 |
 
-RSS по `/usr/bin/time` не суммирует память процессов. Самый большой пик отдельного worker по `getrusage` составил 150.86 МиБ. Обучение и замеры выполнены на `18ab937` с чистым рабочим деревом. После дополнительных проверок на `b76c5a3` повторное чтение того же запуска с другим `--output` дало побайтно одинаковый `analysis.json` (проверка `cmp`). Его SHA-256: `373e38ee90de1252b154eedeb90da236dcfe3cd38537f1681453ab478becbe0c`. При новом обучении на другой версии изменится как минимум поле `runner_commit`.
+`/usr/bin/time` reports RSS without summing across processes. The largest worker peak in `getrusage` was 150.86 MiB. Training and measurements used `18ab937` with a clean tree. After additional checks on `b76c5a3`, rereading the same run with another `--output` yielded a byte-identical `analysis.json` (checked with `cmp`). Its SHA-256 was `373e38ee90de1252b154eedeb90da236dcfe3cd38537f1681453ab478becbe0c`. Training on another version changes at least `runner_commit`.
 
-## Происхождение данных
+## Data provenance
 
-[Скрипт подготовки](../mind_pilot/smoke_slice.py) сначала сверил обе суммы исходных файлов с [эталонами проекта](../mind_pilot/data.py). Затем отсортировал пригодные показы по `(time, impression_id)` и отобрал первые 200 за каждый день 9–13 ноября 2019 года и первые 500 начиная с `2019-11-14T00:00:00` по часам источника. Исходные строки показов сохранены целиком, каталог новостей не менялся. Связь с исходными хешами записана в `runs/internal-slice/slice.json`. Флаг `--allow-unverified-input` относится только к производному срезу. Runner и анализатор сохранили `verified_official_train=false` для него.
+The [preparation script](../mind_pilot/smoke_slice.py) verified both source checksums against [project references](../mind_pilot/data.py), sorted eligible impressions by `(time, impression_id)` and selected the first 200 per day on November 9–13, 2019 and the first 500 from `2019-11-14T00:00:00` in source time. It preserved entire impression rows and the article catalog. `runs/internal-slice/slice.json` records source hashes. The `--allow-unverified-input` flag applied only to the derived slice. The runner and analyzer recorded `verified_official_train=false` for it.
 
-| Файл | SHA-256 |
+| File | SHA-256 |
 |---|---|
-| behaviors.tsv, исходный | `a424547c8fa17c9ea4879c2110221c2b2f2709f4f7615ede0b0d8e4765158658` |
-| news.tsv, исходный и копия | `cd49d7da275e9c405f627d75a0de9d4ec6ad43ff8a8db5d23a447591676e09d6` |
-| behaviors.tsv, срез | `b3f8c7fade2a3c2a94172bbb54bf50e3944fb0543add0b21061ce9da7ddec5a8` |
+| Original behaviors.tsv | `a424547c8fa17c9ea4879c2110221c2b2f2709f4f7615ede0b0d8e4765158658` |
+| Original and copied news.tsv | `cd49d7da275e9c405f627d75a0de9d4ec6ad43ff8a8db5d23a447591676e09d6` |
+| Sliced behaviors.tsv | `b3f8c7fade2a3c2a94172bbb54bf50e3944fb0543add0b21061ce9da7ddec5a8` |
 | internal-slice/config.json | `598952fc603bbdf55ba02eb8bd420b935d14e9981894793304533b9bdbeda26b` |
 | internal-smoke/config.json | `22ae8320f2860889c8657b7ad96dd8f1a5d84c8bedc54d73ca669e92b24aecdc` |
 
-В раннем срезе 1 000 показов, 841 пользователь, 37 174 кандидата. В позднем 500 показов, 459 пользователей, 22 655 кандидатов. У 40 пользователей позднего среза несколько показов. Для проверки в копии конфигурации заданы 4 дерева и минимум 500 валидационных показов. `config/pilot.json` не менялся. Бюджеты 100, 300 и 1 000 показов относятся только к раннему срезу.
+The early slice contained 1,000 impressions, 841 users and 37,174 candidates. The late slice contained 500 impressions, 459 users and 22,655 candidates. Forty late users had multiple impressions. The configuration copy used four trees and a minimum of 500 validation impressions. `config/pilot.json` stayed unchanged. Budgets of 100, 300 and 1,000 impressions apply only to the early slice.
 
-## Что показал анализатор
+## Analyzer results
 
-[Модуль](../mind_pilot/analyze.py) читает ссылки из описания запуска, сверяет хеши, модели, параметры, вложенность бюджетов, общие ключи и метки. Каждая оценка проверяется по сохранённым предсказаниям через существующую функцию NDCG. Пары связываются по ID показа. Средние проверяются при `atol=1e-12, rtol=0`. Методика интервала приведена в [протоколе](03-main-experiment-protocol.md).
+The [module](../mind_pilot/analyze.py) follows run references, checks hashes, models, parameters, budget nesting, common keys and labels, then verifies scores against predictions using the existing NDCG function. It pairs by impression ID and checks means at `atol=1e-12, rtol=0`. See the [interval protocol](03-main-experiment-protocol.md).
 
-| Бюджет | Seed подвыборки | NDCG@5 classifier | NDCG@5 ranker | Δ (ranker минус classifier) |
+| Budget | Sampling seed | Classifier NDCG@5 | Ranker NDCG@5 | Δ (ranker minus classifier) |
 |---|---:|---:|---:|---:|
 | 10% | 42 | 0.198819196 | 0.200896971 | +0.002077775 |
 | 10% | 43 | 0.209302541 | 0.192739994 | −0.016562547 |
 | 30% | 42 | 0.205792388 | 0.220117701 | +0.014325313 |
 | 30% | 43 | 0.240399953 | 0.236679885 | −0.003720068 |
-| 100% | общий пул | 0.232014080 | 0.253003012 | +0.020988933 |
+| 100% | Shared pool | 0.232014080 | 0.253003012 | +0.020988933 |
 
-- `C_42 = 0.01891115748839665` (минимум), `C_43 = 0.03755147979674696` (максимум).
-- Среднее по показам `C = 0.028231318642571807`. Среднее по seed `0.028231318642571807`. Разность разрывов `0.0282313186425718`.
-- Условный 95%-й интервал по пользователям: `[0.000547545236, 0.056709397386]`, 10 000 выборок, seed 20261211. Интервал относится к этим обученным моделям и этому ограниченному срезу. По нему нельзя выбирать дизайн или делать вывод об эффекте на финальной выборке.
+- `C_42 = 0.01891115748839665` (minimum), `C_43 = 0.03755147979674696` (maximum).
+- Impression mean `C = 0.028231318642571807`. Seed mean `0.028231318642571807`. Difference of gaps `0.0282313186425718`.
+- Conditional 95% user interval `[0.000547545236, 0.056709397386]` from 10,000 draws with seed 20261211. This interval applies only to these fits and the limited slice. It cannot guide design selection or establish the final effect.
 
-## Проверки и открытые решения
+## Checks and open decisions
 
-- `uv sync --frozen` и `git diff --check` прошли. [Анализатор](../tests/test_analyze.py): 28 тестов прошли за 8.74 с. Весь набор: **60 тестов прошли за 17.18 с**. В том числе проверены явные выборки AA, AB, BA, BB, знаки контраста, перестановка строк, воспроизводимость интервала, повреждённые файлы и синтетический вывод настоящих worker.
-- [Аудит](../tests/test_audit_splits.py): 16 тестов. Совпадение пользователей и новостей допустимо. Повтор локального номера у разных событий, дубли событий при перестановке кандидатов и конфликт меток приводят к остановке. [Шаблон и правила](audit-template.md). В [тесте признаков](../tests/test_pilot.py) добавление будущей новости и события не изменило прошлые признаки. Набор показов, кандидатов и меток совпал для обоих вариантов. Текстовый вариант не подключали к обучению.
-- Автор проекта готовит фиксацию версии. Преподавателю предстоит согласовать [протокол](03-main-experiment-protocol.md), включая Жаккара, настройки, первичный контраст, интервал и трактовку. Следующее разрешение касается только структурного аудита официального dev. Финальный путь обучения и оценки ещё не проверен.
-- Срок и документ, подтверждающий индексацию статьи, не установлены. [Вопрос ответственному за поступление](novelty-assessment.md#индексация) подготовлен, сообщение не отправлялось.
+- `uv sync --frozen` and `git diff --check` passed. The [analyzer](../tests/test_analyze.py) passed 28 tests in 8.74 s. **All 60 tests passed in 17.18 s**. Coverage included explicit AA, AB, BA, BB draws, contrast signs, row permutation, interval reproducibility, corrupted inputs and synthetic outputs from actual workers.
+- The [audit](../tests/test_audit_splits.py) had 16 tests. Shared users and articles are allowed. Reused local IDs for different events, duplicate events with shuffled candidates and label conflicts stop execution. See [template and rules](audit-template.md). Adding a future article and event preserved past features in the [feature test](../tests/test_pilot.py). Both variants shared impressions, candidates and labels. Training did not yet use the text variant.
+- The project author will freeze the version. The supervisor still needs to approve the [protocol](03-main-experiment-protocol.md), including Jaccard similarity, settings, primary contrast, interval and interpretation. The next permission covers only structural audit of official dev. Final training and evaluation remain untested.
+- Indexing deadline and documentation remain unknown. The [admissions question](novelty-assessment.md#indexing) was drafted but never sent.

@@ -1,11 +1,11 @@
 MODE = 'plan'
 PROJECT = 'news-ranking-v3'
 INPUT = 'zip'  # zip: private Drive inputs/; local: /content/data/{mind,eb}
-APPROVED_AUDIT = ''  # новый SHA режима audit v3
+APPROVED_AUDIT = ''  # SHA from the new v3 audit
 APPROVED_RESOURCES = False
-MAX_NEW = 1  # 1 для первого run; 0 без ограничения числа новых jobs
-STOP_AFTER_HOURS = 8.0  # мягкий лимит: не прерывает fit
-CHECK_EVERY_HASH_ON_RESUME = True  # False: проверять размеры и JSON, полные SHA в verify и analyze
+MAX_NEW = 1  # Use 1 for the first run or 0 for unlimited new jobs
+STOP_AFTER_HOURS = 8.0  # Soft limit. An active fit runs to completion
+CHECK_EVERY_HASH_ON_RESUME = True  # False checks sizes and JSON on resume. Verify and analyze still check all hashes
 
 import csv, gc, hashlib, io, json, os, platform, re, shutil, sys, threading, time, uuid, zipfile
 from pathlib import Path

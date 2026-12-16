@@ -1,45 +1,24 @@
-# Влияние объёма обучения на разрыв по NDCG@5
+# How training set size affects the NDCG@5 gap
 
-На MIND-small с XGBoost и четырьмя признаками F0 средний разрыв между
-ранжировщиком и классификатором вырос с 0,008379 при 10% train до 0,010727
-при 100%. Изменение **+0,002348**, парный 95% интервал **[+0,001266; +0,003414]**.
-Это единственная заранее выбранная подтверждающая проверка. Интервал
-условен на фиксированных моделях и пользователях одного оценочного периода.
-Он не учитывает повторное обучение и смену периода. Пик наблюдался на 75%,
-поэтому данные не подтверждают монотонный рост.
+On MIND-small with XGBoost and four baseline features (F0), the mean ranker-minus-classifier gap increased from 0.008379 at 10% of training data to 0.010727 at 100%. The change was **+0.002348**, with a paired 95% interval of **[+0.001266, +0.003414]**.
+This was the only prespecified confirmatory comparison. The interval reflects user variation within one evaluation period conditional on fixed models. It excludes retraining and changes of period. The gap peaked at 75%, so the data do not support monotonic growth.
 
-[Таблицы и манифест](../../results/news-ranking/) · [Сравнение платформ](../../docs/platform-check.md) · [Среда](environment.md) · [Конфигурация](config.json)
+[Tables and manifest](../../results/news-ranking/) · [Platform comparison](../../docs/platform-check.md) · [Environment](environment.md) · [Configuration](config.json)
 
-## Что считали
+## Design and calculations
 
-Все 336 моделей для статьи обучены на одном Mac. В каждом корпусе для каждого
-дня train применяли перестановку с seed 42–46 и брали вложенные префиксы
-10/25/50/75% с округлением по дням. Полный train использовали один раз на
-конфигурацию. Итого 42 выборки × 2 библиотеки × 2 набора признаков × 2 задачи
-= 336 обучений, или 168 пар. Обе задачи получают одинаковые полные показы.
-Оценочные разделы MIND dev и EB-NeRD validation не использовали для настройки.
+All 336 models in the paper were trained on one Mac. For each corpus and training day, sampling seeds 42–46 generated permutations with nested 10%, 25%, 50% and 75% prefixes rounded daily. Each configuration used the full training set once.
+The design yielded 42 samples × 2 libraries × 2 feature sets × 2 objectives = 336 fits, or 168 pairs. Each pair received the same complete impressions. MIND dev and EB-NeRD validation were reserved for evaluation and excluded from tuning.
 
-F0 включает длину заголовка в символах и словах, длину истории и долю
-истории в категории кандидата. F1 добавляет Жаккар слов заголовка с объединением
-слов истории. При равных оценках порядок определяется хешем пары номеров
-показа и новости, затем строковым ключом новости. Усредняем NDCG@5 по показам,
-затем по пяти подвыборкам для неполных бюджетов. В каждом из 10 000 повторов
-бутстрэпа берём с возвращением 50 000 пользователей и все их показы с учётом
-кратности. Строим интервал по квантилям 0,025 и 0,975.
+F0 includes title length in characters and words, history length and the fraction of history in the candidate's category. F1 adds Jaccard similarity between candidate title tokens and the union of history title tokens. Ties use a hash of the impression and article IDs, then the string article key.
+Average NDCG@5 over impressions and then over five subsets for partial budgets. Each of 10,000 bootstrap replicates samples 50,000 users with replacement and includes all their impressions with multiplicity. The interval uses the 0.025 and 0.975 quantiles.
 
-В MIND train принято 156 964 показа из 156 965 исходных.
-В единственной совпадающей паре сохранили меньший номер. В dev принято 73 152.
-Номера локальны для раздела. В EB-NeRD принято 232 887 / 244 647 показов
-train / validation. Для 514 / 667 показов повторные клики по одной статье
-сведены к бинарной метке. Медианы длины истории в train составляют 19 и 253,
-размера списка — 24 и 8. Сопоставление корпусов описательное.
+MIND train retained 156,964 of 156,965 impressions. The single matching pair contributed the record with the smaller ID. Dev retained 73,152 impressions. IDs are local to each split.
+EB-NeRD retained 232,887 training and 244,647 validation impressions. Repeated clicks on one article became a single binary label in 514 training and 667 validation impressions. Median training history lengths were 19 and 253 articles for MIND and EB-NeRD respectively, with median list sizes of 24 and 8. Cross-corpus comparisons are descriptive.
 
-## 1. Проверка без датасетов
+## 1. Verification without datasets
 
-Все команды выполняются из корня репозитория. Первая проверка требует
-только Python 3.13 и shasum. Она сверяет файлы, состав и порядок ключей,
-численность, 40 точек, 8 контрастов, 40 значений по seed и тождества до
-округления с абсолютным допуском 1e-12 и нулевым относительным допуском.
+Run all commands from the repository root. The first check requires only Python 3.13 and shasum. It verifies files, key membership and ordering, counts, 40 points, 8 contrasts, 40 seed-specific values and identities before rounding with absolute tolerance 1e-12 and zero relative tolerance.
 
 ```bash
 E=experiments/news-ranking
@@ -47,15 +26,9 @@ E=experiments/news-ranking
 python3 "$E/src/check.py"
 ```
 
-В каждой конфигурации Δ = rank − cls, C = Δ(100%) − Δ(10%) = среднее C_s =
-G_rank − G_cls. G — изменение соответствующей метрики между 10% и 100%.
-Положительный C возможен и при лидерстве классификатора. По агрегатам можно
-сверить сохранённые границы интервала, но нельзя независимо вычислить их.
+For each configuration, Δ = rank − cls and C = Δ(100%) − Δ(10%) = mean(C_s) = G_rank − G_cls. Each G is the corresponding metric change from 10% to 100%. C can be positive even when the classifier scores higher. Aggregates permit checking the recorded interval limits but cannot reproduce them independently.
 
-Для синтетических тестов установите [окружение](environment.md).
-Тесты запускают только маленькие искусственные примеры во временном каталоге,
-проверяют нормализацию, вложенность, метрику, все восемь вариантов, восстановление
-и отказ при порче прогноза. У синтетики свой хеш из-за фиктивной пары показов.
+Install the [environment](environment.md) for synthetic tests. These run small artificial examples in a temporary directory, checking normalization, nesting, the metric, all eight model variants, restoration and rejection of corrupted predictions. Synthetic data have a distinct hash because the impression pair is fictitious.
 
 ```bash
 export MPLBACKEND=Agg
@@ -63,13 +36,10 @@ PY=.venv-news-ranking/bin/python
 "$PY" -m unittest discover -s "$E/tests" -v
 ```
 
-## 2. Подготовка закрытых данных
+## 2. Preparing private data
 
-Самостоятельно получите [MIND-small](https://msnews.github.io/#download) и
-[EB-NeRD Small](https://recsys.eb.dk/#download) после принятия условий.
-Положите распакованные файлы в приватный каталог вне Git. Укажите его
-абсолютный путь в DATA. Переменную PRIVATE задайте как новый приватный
-рабочий каталог вне Git. Для удобства можно использовать игнорируемые пути ниже.
+Accept the respective terms and obtain [MIND-small](https://msnews.github.io/#download) and [EB-NeRD Small](https://recsys.eb.dk/#download).
+Extract files into a private directory outside version control and set DATA to its absolute path. Set PRIVATE to a new private working directory outside version control. The ignored paths below are suitable.
 
 ```bash
 DATA="$PWD/data/news-ranking"
@@ -79,7 +49,7 @@ umask 077
 export PYTHONPATH="$PRIVATE/engine"
 ```
 
-Ожидаемая структура относительно DATA:
+Expected layout relative to DATA
 
 ```text
 mind/{train,dev}/{news.tsv,behaviors.tsv}
@@ -87,23 +57,12 @@ eb/articles.parquet
 eb/{train,validation}/{history.parquet,behaviors.parquet}
 ```
 
-Шаблон [v3.py.in](src/v3.py.in) содержит фактический движок с двумя
-заменёнными константами. Скрипт проверяет SHA MIND train, находит единственную
-пару с совпадающими пользователем, временем, историей и размеченными
-кандидатами после сортировки и подставляет два числовых значения. Запись
-разрешена только при побайтовом совпадении с контрольным SHA-256 публичной версии движка.
-Этот восстановленный файл содержит закрытые номера и остаётся локально.
-В публичной версии изменены имя проекта и поле code протокола. Локальный
-запуск использует распакованные файлы без монтирования Drive.
+The [v3.py.in template](src/v3.py.in) contains the engine with two constants replaced by placeholders. The script verifies the MIND train hash, finds the unique pair with matching user, timestamp, history and sorted labeled candidates and inserts the two numeric values. It writes the file only after checking its bytes against the public engine SHA-256. Keep this generated file local because it contains private IDs.
+The public version uses a renamed project and protocol code field and English comments. Local execution uses extracted files without mounting Drive.
 
-## 3. Проверка существующих прогнозов без fit
+## 3. Verifying saved predictions without training
 
-Для владельца закрытой резервной копии. Укажите в SNAPSHOT каталог,
-содержащий protocol.json, audit.json, jobs, samples, verified.json и
-run_manifest.jsonl. В ORIGINAL укажите путь к исходному v3.py из резервной
-копии. Для проверки старых прогнозов нужен именно этот файл, поскольку
-имя версии входит в хеш протокола. Скрипт проверит SHA-256 обеих версий.
-Для вывода используйте новый каталог.
+This procedure requires the private backup. Set SNAPSHOT to the directory containing protocol.json, audit.json, jobs, samples, verified.json and run_manifest.jsonl. Set ORIGINAL to the archived v3.py. Historical predictions require the original engine because the version name contributes to the protocol hash. The script verifies both versions by SHA-256. Use a new output directory.
 
 ```bash
 "$PY" "$E/src/materialize.py" "$DATA" "$PRIVATE/archive" --original "$ORIGINAL"
@@ -112,18 +71,12 @@ export PYTHONPATH="$PRIVATE/archive"
 "$PY" "$E/src/independent.py" "$SNAPSHOT" "$DATA"
 ```
 
-Первая команда читает все прогнозы, сравнивает манифест, заново строит
-матрицы и выборки, проверяет привязку каждой модели, экспортирует расчёты
-и сравнивает семь CSV и JSON бутстрэпа с публикацией побайтово.
-Вторая команда независимо вычисляет NDCG по каждому показу и интервал
-основной гипотезы по 12 прогнозам, используя общий разбор данных v3.
-Закрытые файлы не входят в репозиторий. [Протокол проверок](../../results/news-ranking/verification.txt).
+After engine preparation, replay reads all predictions, compares the manifest, rebuilds matrices and samples, checks model alignment, exports calculations and compares seven CSV files and the bootstrap JSON with the published files byte for byte.
+The independent check recomputes per-impression NDCG and the primary interval from 12 predictions using the shared v3 data parser. Private files remain outside this repository. See the [verification log](../../results/news-ranking/verification.txt).
 
-## 4. Новый эксперимент с явным запуском обучения
+## 4. Starting a new experiment with explicit training
 
-Используйте новый OUT, отдельный от исторического запуска. Нужен запас
-места под матрицы и 7,1 ГиБ прогнозов. Не запускайте два процесса управления
-в одной папке. Проверьте числа аудита и его напечатанный SHA перед train.
+Use a fresh OUT separate from the historical run. Allow space for matrices and 7.1 GiB of predictions. Run only one controller per directory. Check audit counts and the printed SHA before training.
 
 ```bash
 export PYTHONPATH="$PRIVATE/engine"
@@ -131,11 +84,7 @@ OUT="$PRIVATE/new-run"
 "$PY" "$E/src/mac_grid.py" audit "$DATA" "$OUT"
 ```
 
-Только следующая команда запрашивает полное обучение. Она принимает SHA
-сверенного аудита, строит матрицы, запускает два процесса и пропускает
-подтверждённые задания. Для паузы создайте файл `$OUT/pause`. Дождитесь
-завершения активных задач, уберите файл и повторите команду. Если обнаружен
-NPY без метаданных, сначала сохраните и разберите его отдельно.
+Only the train command below requests full training. It accepts the reviewed audit SHA, builds matrices, starts two processes and skips verified jobs. To pause, create `$OUT/pause`, wait for active jobs to finish, remove the file and rerun the command. If an NPY file lacks metadata, preserve and investigate it separately first.
 
 ```bash
 "$PY" "$E/src/mac_grid.py" train "$DATA" "$OUT" --approve-audit e7620fe928d6bed1b35fa78a21a3a84d59eae1854e17a20abf38f82bab1f29b2
@@ -143,6 +92,4 @@ NPY без метаданных, сначала сохраните и разбе
 "$PY" "$E/src/mac_grid.py" analyze "$DATA" "$OUT"
 ```
 
-Проверяйте `$OUT/analysis/*/COMPLETE.json`. Новый манифест включает время
-и память, поэтому его SHA не обязан совпадать с историческим. Приведённые
-в этом пакете контрольные суммы служат для сверки сохранённого запуска.
+Check `$OUT/analysis/*/COMPLETE.json`. The new manifest includes time and memory measurements, so its SHA may differ from the original. The published checksums verify the archived run.

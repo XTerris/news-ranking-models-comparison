@@ -1,14 +1,14 @@
-# Приёмка runner и оценка новизны · 11.12.2026
+# Runner acceptance and novelty assessment · December 11, 2026
 
-**Runner принят для внутренней валидации.** На синтетических данных прошли 15 тестов, из них 8 новых. Решение по исследованию: сохранить вопрос, усилить дизайн. [Оценка новизны и обновление поиска](novelty-assessment.md). Полная сетка не запускалась, официальный `dev` не открывали.
+**Runner accepted for internal validation.** All 15 synthetic tests passed, including 8 new ones. The research decision was to retain the question and strengthen the design. See [novelty assessment and search update](novelty-assessment.md). The full grid stayed idle and official `dev` remained unopened.
 
-## Что изменилось
+## Changes
 
-[Задание](04-runner-acceptance-and-novelty.md) сверено с исходным файлом. База `973e55491858ea61f7b41173688b382808d52cc5`. Для проверки создал чистую рабочую копию ветки `test/post-pilot-acceptance`. Взял два уже имевшихся незакоммиченных файла тестов, дополнил проверки отказа до обучения, границы времени, параметров и числа строк у каждого worker, путей артефактов и среднего контраста. [Коммит тестов](https://github.com/XTerris/news-ranking-models-comparison/commit/ddbae0d6345d0d1d6258d62665500af626c84523), [PR №1](https://github.com/XTerris/news-ranking-models-comparison/pull/1). Ошибок runner в проверенных сценариях не обнаружил. Код обучения, параметры эксперимента и отчёт пилота не менял.
+The [assignment](04-runner-acceptance-and-novelty.md) matched the source file. Starting from `973e55491858ea61f7b41173688b382808d52cc5`, a clean checkout of `test/post-pilot-acceptance` used two existing uncommitted test files. Additional checks covered pretraining rejection, time boundaries, worker parameters and row counts, artifact paths and mean contrast. See the [test commit](https://github.com/XTerris/news-ranking-models-comparison/commit/ddbae0d6345d0d1d6258d62665500af626c84523) and [PR #1](https://github.com/XTerris/news-ranking-models-comparison/pull/1). No runner errors appeared in the tested scenarios. Training code, experimental settings and pilot report stayed unchanged.
 
-## Воспроизведение
+## Reproduction
 
-macOS arm64, CPython 3.12.12, XGBoost 3.4.1. После `uv sync --frozen` на исходном коммите `uv run --frozen pytest -q` дал `7 passed in 7.34s`. После добавления тестов:
+Environment was macOS arm64, CPython 3.12.12 and XGBoost 3.4.1. After `uv sync --frozen` on the base commit, `uv run --frozen pytest -q` returned `7 passed in 7.34s`. With the new tests the output was
 
 ```text
 $ uv run --frozen pytest -q tests/test_budgets.py tests/test_post_pilot.py
@@ -20,25 +20,25 @@ $ uv run --frozen pytest -q
 $ uv run --frozen pytest -qs tests/test_post_pilot.py::test_paired_workers_and_saved_results
 ```
 
-Отдельный прогон для вывода агрегатов: `1 passed in 7.34s`. `git diff --cached --check` и `git diff --check` прошли без вывода. Длительности отдельных запусков не сравнивались.
+A separate run printed aggregates via `1 passed in 7.34s`. Both `git diff --cached --check` and `git diff --check` passed silently. Individual run times were not compared.
 
-## Проверки и результат
+## Checks and results
 
-- [Выборка](../tests/test_budgets.py): из 15 и 25 показов по дням выбраны соответственно 2 и 3, 5 и 8, 15 и 25. Вложенность проверена по ID за каждый день, без дублей. Обратный порядок входа ничего не изменил. Для 42 и 43 неполные подвыборки на этой фикстуре различаются.
-- [Вход и сквозной тест](../tests/test_post_pilot.py): синтетические TSV отклонены по умолчанию. С временными эталонными хешами проверена положительная ветка и отказ при изменении каждого файла отдельно. Явное разрешение даёт `verified_official_train=false`. Пустой список, дубли и отрицательный seed отклонены.
-- Во временном каталоге созданы 40 ранних и 3 поздних показа двух пользователей. Первый поздний показ ровно на границе. ID не пересекаются. До удаления каждой матрицы сверены все `(qid, news_id, y)` с исходными кандидатами. Для каждой пары подтверждён общий файл обучения. Проверку сведений о хосте и Git заменил заглушкой, вызовы обучения выполнялись реально.
-- За один сквозной прогон: пять манифестов и десять процессов worker, `random_state=7`, один поток, четыре дерева. Общий `shared/budget_100pct` с `repeat=null`, `sampling_seed=null`. Для обеих моделей сверены SHA-256 манифеста, валидационные ключи, метки и конечность баллов. По предсказаниям повторно рассчитан NDCG@5. В TSV проверены уникальность и полнота `impression_id`, соответствие `user_id` и отсутствие пропусков. Усреднение по показам, не по пользователям.
+- [Sampling](../tests/test_budgets.py) selected 2 and 3, 5 and 8, then 15 and 25 impressions from days containing 15 and 25. Daily ID sets were nested and unique. Reversing input order preserved selection. Partial subsets differed for seeds 42 and 43 on this fixture.
+- [Input and end-to-end testing](../tests/test_post_pilot.py) rejected synthetic TSVs by default. Temporary reference hashes exercised acceptance and rejection after changing each file independently. Explicit permission produced `verified_official_train=false`. Empty seed lists, duplicates and negative seeds failed.
+- Temporary data contained 40 early and 3 late impressions for two users. The first late impression fell exactly on the boundary. IDs were disjoint. Before each matrix was deleted all `(qid, news_id, y)` matched source candidates. Each model pair shared a training file. Host and Git metadata checks used stubs while actual workers trained models.
+- One end-to-end run produced five manifests and ten worker processes with `random_state=7`, one thread and four trees. Shared `shared/budget_100pct` used `repeat=null` and `sampling_seed=null`. Both models passed manifest SHA-256, validation key, label and finite-score checks. Prediction-based NDCG@5 was recomputed. TSV checks covered unique and complete `impression_id`, matching `user_id` and no missing values. Means weight impressions equally.
 
-| Seed выборки | Бюджет | Показов | NDCG@5 classifier | NDCG@5 ranker | Δ |
+| Sampling seed | Budget | Impressions | Classifier NDCG@5 | Ranker NDCG@5 | Δ |
 |---|---:|---:|---:|---:|---:|
 | 42 | 10% | 5 | 0.587286502381 | 0.687202103882 | +0.099915601501 |
 | 42 | 30% | 13 | 0.643558852691 | 0.643558852691 | 0 |
 | 43 | 10% | 5 | 0.666666666667 | 0.643558852691 | −0.023107813976 |
 | 43 | 30% | 13 | 0.666666666667 | 0.876976584524 | +0.210309917857 |
-| общий пул | 100% | 40 | 0.643558852691 | 0.643558852691 | 0 |
+| Shared pool | 100% | 40 | 0.643558852691 | 0.643558852691 | 0 |
 
-`C₄₂ = −0.099915601501`, `C₄₃ = +0.023107813976`, средний `C = −0.038403893763`. Разности по показам совпали с расчётом из агрегатов с допуском `1e-12` до округления. Проверка знака на отдельном примере: `0.01 − 0.03 = −0.02`. **Числа проверяют расчёт на синтетике, а не качество на MIND.** Старый пилот в кривую не включён.
+`C₄₂ = −0.099915601501` and `C₄₃ = +0.023107813976` gave mean `C = −0.038403893763`. Impression differences matched aggregate calculations within `1e-12` before rounding. A separate sign check gave `0.01 − 0.03 = −0.02`. **These numbers validate synthetic calculations only.** The curve excludes the old pilot.
 
-## Что осталось согласовать
+## Pending approvals
 
-[Черновик протокола](03-main-experiment-protocol.md) перенесён для отдельного обсуждения. Нужны решение о признаках и настройке, утверждённые правила анализа, проверка анализа на внутренней валидации и отдельный путь финальной оценки с аудитом входа. До согласования и фиксации SHA запускать сетку нельзя. Срок и подтверждение индексации не установлены: вопрос для ответственного за поступление приведён в [оценке новизны](novelty-assessment.md#индексация), сообщение не отправлялось.
+The [protocol draft](03-main-experiment-protocol.md) moved to separate discussion. Remaining tasks include feature and tuning decisions, approved analysis rules, internal validation of the analyzer and a separate final evaluation path with input audit. Approval and SHA recording must precede the grid. The indexing deadline and documentation remain unknown. The [novelty assessment](novelty-assessment.md#indexing) includes an unsent question for admissions.

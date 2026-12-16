@@ -43,13 +43,13 @@
     "src/compare_saved.py": "Review script for the five shared jobs, no fitting",
     "src/independent.py": "Review script based on the separate per-impression NDCG calculation",
     "src/mac_grid.py": "Adaptation of mac_grid.py, local.py and eb.py with portable paths; see environment.md",
-    "src/v3.py.in": "Mac engine with renamed project and protocol, and two event numbers replaced by placeholders",
+    "src/v3.py.in": "Mac engine with renamed project and protocol, and two event numbers replaced by placeholders, with comments translated into English",
     "verification.txt": "Selected lines from offline tests, no-fit replay, independent primary recalculation and saved cross-platform comparisons"
   },
   "platform_note": "All 336 fits ran on macOS, two spawned processes, with no Colab scores. Prior Colab diagnostics and protocol were prerequisites. The publication commit postdates execution.",
   "protocol": "../../experiments/news-ranking/config.json",
   "public_manifest_sha256": "16e859fc82c6a324763fd60642abf4999f96ceb76bb0ee2c445487e4beca33c0",
-  "public_template_sha256": "e32ecf49f6a4f247bd668c8ecb7559805f4156182045a8eb4cd6cfd89a9dc6f1",
+  "public_template_sha256": "8fdb6472e9c772a04e89524572ab4deaf3c5618ef148b29966bb874c89f2ee2a",
   "sha256_payload": {
     "audit": "dac83c25bd57a57df0db7586318c559992c6843ee2e8044fd0caccbd15dad942",
     "protocol": "087e5c434383f0f46a8b2354ddd008179c750409d4ff164dcc156543f772038c"
@@ -58,5 +58,5 @@
     "protocol": "7de7981ae27864c7f4c7c7efb5c2ea678b3aec8c6aa97cdd422ff1be10477817",
     "audit": "e7620fe928d6bed1b35fa78a21a3a84d59eae1854e17a20abf38f82bab1f29b2"
   },
-  "public_engine_sha256": "bd270e6df28f1ed3d64a66f66c7ab09149ddb3396e383f022d3bd0030c17d88c"
+  "public_engine_sha256": "efdc9ff2390f53cab0f42255898dcafe24bfffa951c704b2b34052b662ad770e"
 }

@@ -1,21 +1,21 @@
-# 06. Согласование протокола и структурный аудит MIND-small dev
+# 06. Protocol approval and structural audit of MIND-small dev
 
-База: [9366be0](https://github.com/XTerris/news-ranking-models-comparison/tree/9366be053b7bcde3ce615d89b9093f0a4fde1890). Цель — выяснить, подходит ли официальный dev для независимой оценки. Не обучать модели, не строить предсказания, не считать качество. Этот файл не заменяет разрешение на доступ к dev.
+Base [9366be0](https://github.com/XTerris/news-ranking-models-comparison/tree/9366be053b7bcde3ce615d89b9093f0a4fde1890). Assess whether official dev supports independent evaluation. Exclude training, prediction and scoring. This document grants no dev access.
 
-## Сейчас — две параллельные задачи
+## Two parallel tasks
 
-### Максим: отправить преподавателю
+### Maxim's request to the supervisor
 
-> Просим согласовать [протокол исследования](https://github.com/XTerris/news-ranking-models-comparison/blob/9366be0/docs/03-main-experiment-protocol.md). Сравниваем XGBClassifier и XGBRanker на одинаковых вложенных выборках 10%, 30% и 100% целых показов. Если dev пригоден, 100% — весь пригодный train с бывшей внутренней валидацией. Фиксируем настройки без подбора, seed модели 42 и подвыборок 42–46. Основной анализ — четыре признака, дополнительный — с коэффициентом Жаккара. Проверяем изменение разрыва NDCG@5 между 10% и 100% двусторонним 95%-м бутстрэп-интервалом по пользователям при фиксированных моделях. Бюджет 30% используем для описания формы зависимости. Согласны ли вы с этим дизайном? Отдельно просим разрешить структурную проверку официального dev без оценки моделей. Запуск эксперимента согласуем после аудита.
+> Please review the [research protocol](https://github.com/XTerris/news-ranking-models-comparison/blob/9366be0/docs/03-main-experiment-protocol.md). XGBClassifier and XGBRanker share nested samples of 10%, 30% and 100% of complete impressions. If dev is suitable, 100% includes all eligible train impressions including former internal validation. Settings remain fixed without tuning, with model seed 42 and sampling seeds 42–46. The primary analysis uses four features. The additional check adds Jaccard similarity. A two-sided 95% user bootstrap interval conditional on fitted models tests the change in the NDCG@5 gap between 10% and 100%. The 30% point describes curve shape. Do you approve this design? Separately, may we audit official dev structurally without evaluating models? Experiment approval will follow the audit.
 
-Зафиксировать два ответа отдельно: согласование дизайна и разрешение на структурный аудит. Указать дату, ответственного и версию в `docs/03-main-experiment-protocol.md`. Не публиковать частную переписку. Если ответа нет, оставить статус ожидания.
+Record design approval and audit permission separately with date, owner and version in `docs/03-main-experiment-protocol.md`. Keep correspondence private and unanswered decisions pending.
 
-### Разработчик: подготовить аудит без реального dev
+### Developer preparation without real dev
 
-1. В отдельной ветке расширить `mind_pilot/audit_splits.py`. Сейчас `verify` принимает только `synthetic` и отклоняет эталонный train. Сохранить этот режим. Для официальных данных добавить отдельную явную проверку обеих ролей. Не использовать `--allow-unverified-input` и не выдавать официальный вход за синтетический.
-2. Для train требовать эталонные SHA-256 из `data.py`. Для dev предусмотреть отдельный манифест с источником, версией, хешами архива и обоих TSV. Разделить проверку происхождения и совпадение байтов. Хеш, рассчитанный по тому же файлу при первом чтении, сам по себе не подтверждает источник.
-3. Проверить новую ветку на временных фикстурах с тестовыми эталонами. Покрыть перепутанные роли, неверные хеши, отсутствие эталона, одинаковые каталоги, совпадающие локальные номера разных событий, дубли событий под разными номерами, конфликт меток и равенство временных границ. Сохранить существующие тесты.
-4. Убедиться, что отказ возвращает ненулевой код и агрегированную причину без строк журнала. Не формировать успешный отчёт при остановке.
+1. Extend `mind_pilot/audit_splits.py` on a separate branch. Preserve the existing `verify` mode accepting only `synthetic` and rejecting reference train. Add explicit verification of both official roles. Avoid `--allow-unverified-input` and never classify official input as synthetic.
+2. Require train SHA-256 references from `data.py` and a separate dev manifest with source, version, archive hash and both TSV hashes. Verify provenance separately from byte equality. A hash computed on first read cannot establish origin by itself.
+3. Test with temporary fixtures and test references. Cover swapped roles, bad hashes, missing references, identical directories, reused local numbers for different events, duplicate events under different numbers, conflicting labels and equal time boundaries. Retain current tests.
+4. Require a nonzero failure exit and an aggregate reason without log rows. Suppress successful reports on failure.
 
 ```bash
 uv sync --frozen
@@ -24,17 +24,17 @@ uv run --frozen pytest -q
 git diff --check
 ```
 
-В PR привести SHA, фактический вывод тестов и команду нового режима. До разрешения на реальный аудит здесь остановиться.
+Include SHA, actual test output and the new mode command in the PR. Stop here pending authorization.
 
-## После отдельного разрешения — только структурный аудит
+## Structural audit only after separate permission
 
-1. Получить MIND-small dev из документированного источника в отдельный локальный каталог. Записать версию, URL, размер и SHA-256 архива и двух TSV. Если нет независимого эталона, описать способ проверки происхождения и согласовать его до запуска. Не создавать эталон автоматически в функции проверки.
-2. Запустить проверенный модуль аудита. Заполнить `docs/dev-audit-report.md` по [шаблону](https://github.com/XTerris/news-ranking-models-comparison/blob/9366be0/docs/audit-template.md). Публиковать только агрегаты и команды. Для каждого входа указать временные границы, число пользователей, показов, пригодных групп, исключения по причинам и покрытие новостей.
-3. Проверить строгое `max(train.time) < min(dev.time)`. Раздельно показать общих пользователей, новости, конфликты метаданных, совпадения локальных номеров и повторы событий. Совпадение пользователей или новостей само по себе не означает утечку.
-4. При совпадении номеров остановиться и разобрать область уникальности. Не считать разные события дублями только по номеру. Не удалять строки автоматически. При нарушении хронологии, конфликтах каталогов, пропусках меток, дублях событий или иных неоднозначностях также остановиться. Неизмеренные величины отметить «не проверено».
+1. Obtain MIND-small dev from a documented source in a separate local directory. Record version, URL, size and SHA-256 for the archive and both TSVs. Without an independent reference, agree on provenance verification before execution. Never generate the reference inside the validator.
+2. Run the verified audit module. Complete `docs/dev-audit-report.md` using the [template](https://github.com/XTerris/news-ranking-models-comparison/blob/9366be0/docs/audit-template.md). Publish only aggregates and commands. Report time boundaries, users, impressions, eligible groups, exclusions by reason and article coverage for each input.
+3. Require strict `max(train.time) < min(dev.time)`. Report shared users, articles, metadata conflicts, local number collisions and repeated events separately. Shared users or articles alone do not establish leakage.
+4. Stop on overlapping IDs to determine uniqueness scope. ID equality alone cannot establish duplicate events. Never delete rows automatically. Also stop on chronology violations, catalog conflicts, missing labels, duplicate events or other ambiguity. Mark unmeasured values “unchecked.”
 
-## Что прислать на ревью
+## Review materials
 
-Ссылка на PR и SHA, результаты тестов, статус согласования и агрегированный отчёт либо причина остановки. Если разрешение ещё не получено, достаточно передать код и тесты с пометкой «официальный dev не открывали».
+Provide PR link, SHA, test results, approval status and aggregate report or stopping reason. Pending permission, submit code and tests marked “official dev unopened.”
 
-Даже успешный аудит не разрешает 44 обучения. Сначала отдельно принять решение о пригодности сплита, проверить финальный путь обучения и оценки на синтетике и зафиксировать утверждённые версии.
+Even a successful audit leaves the 44 fits pending. First approve split suitability separately, test final training and evaluation synthetically and freeze approved versions.

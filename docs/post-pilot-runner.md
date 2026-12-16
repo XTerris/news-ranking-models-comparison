@@ -1,14 +1,14 @@
-# Запуск после пилота: вложенные бюджеты
+# Post-pilot runner for nested budgets
 
-[Задание](02-post-pilot-runner.md) · [Опубликованный пилот](../results/mind-small-10pct/README.md)
+[Assignment](02-post-pilot-runner.md) · [Published pilot](../results/mind-small-10pct/README.md)
 
-Новый запуск сравнивает те же две цели XGBoost на бюджетах 10%, 30% и 100% пригодных показов. Он не заменяет прежний 10%-й пилот: у них разные правила выборки. **Не запускайте полную сетку на MIND-small до фиксации протокола.**
+The runner compares the same two XGBoost objectives at 10%, 30% and 100% of eligible impressions. The earlier 10% pilot used different sampling rules and remains separate. **Freeze the protocol before running the full MIND-small grid.**
 
-## Ручной пробный запуск без MIND-small
+## Manual smoke test without MIND-small
 
-Подготовьте `work/toy-train/news.tsv` и `work/toy-train/behaviors.tsv` с игрушечными данными. Для ранних показов и валидации возьмите разные дни. Оставьте хотя бы пять пригодных ранних показов в одном дне, чтобы бюджет 10% не округлился до нуля. Скопируйте `config/pilot.json` в `work/toy-config.json` и подставьте в `validation_start` начало позднего дня, а в `min_validation_impressions` — число пригодных поздних показов. Для быстрого прогона уменьшите `n_estimators`.
+Prepare synthetic `work/toy-train/news.tsv` and `work/toy-train/behaviors.tsv`. Use different days for early impressions and validation. Include at least five eligible early impressions on one day so 10% rounds above zero. Copy `config/pilot.json` to `work/toy-config.json`. Set `validation_start` to the start of the late day and `min_validation_impressions` to the eligible late count. Reduce `n_estimators` for speed.
 
-Из корня репозитория:
+From the repository root, run
 
 ```bash
 uv sync --frozen
@@ -17,29 +17,29 @@ uv run --frozen python -m mind_pilot.post_pilot \
     --config work/toy-config.json --sampling-seeds 42 43 --allow-unverified-input
 ```
 
-В `summary.json` проверьте, что оба повтора ссылаются на одну запись для бюджета 100%. В манифестах каждого повтора ID показов на 10% должны входить в 30%, а те — в 100%. В `validation` поле `all_predictions_match_candidate_keys_and_labels` подтверждает, что ключи и метки во всех предсказаниях совпали с общей валидацией.
+In `summary.json` verify that both repeats reference one 100% entry. Within each repeat, the 10% impression IDs must be a subset of 30%, itself a subset of 100%. In `validation` the `all_predictions_match_candidate_keys_and_labels` field confirms that all prediction keys and labels matched common validation.
 
-## Входные данные и выборки
+## Inputs and samples
 
 ```text
 python -m mind_pilot.post_pilot --raw TRAIN_TSV_DIR --output NEW_RUN_DIR \
     --config CONFIG_JSON --sampling-seeds SEED [SEED ...]
 ```
 
-Укажите в `--raw` каталог с распакованным **MIND-small train**. Runner читает только `news.tsv` и `behaviors.tsv`, проверяет их SHA-256 по [хешам из отчёта пилота](../results/mind-small-10pct/source.json) и не скачивает архив. `--allow-unverified-input` предназначен только для игрушечных данных или заведомо локального среза `train`: такие входы не считаются проверенным официальным `train`, что отражено в `source.json` и результатах. Официальный `dev` не используйте. `--output` должен указывать на новый каталог; для локальных артефактов используйте `runs/`.
+Point `--raw` to extracted **MIND-small train**. The runner reads only `news.tsv` and `behaviors.tsv`, checks SHA-256 against [pilot report hashes](../results/mind-small-10pct/source.json) and skips archive downloads. Use `--allow-unverified-input` only for synthetic data or a known local slice of `train`. Both `source.json` and results distinguish such inputs from verified official `train`. Exclude official `dev`. Set `--output` to a new directory and use `runs/` for local artifacts.
 
-По умолчанию граница поздней валидации, минимальный размер валидации и параметры XGBoost берутся из `config/pilot.json`. Текущие признаки используют только метаданные новостей и историю из строки показа, поэтому отдельный контекст не нужен. Runner строит признаки для всего пригодного раннего пула до выборки. Для каждого `sampling_seed` он сортирует ID внутри дня, строит одну перестановку и берёт её вложенные префиксы. Дневной размер равен `(n_day * budget_pct + 50) // 100`. Меняется `sampling_seed`, но не `model_seed` (`random_state` обеих моделей).
+The default validation boundary, minimum validation size and XGBoost parameters come from `config/pilot.json`. Features use only article metadata and the impression's recorded history, so no separate context is necessary. The runner builds features for the entire eligible early pool before sampling. For each `sampling_seed` it sorts IDs within each day, generates one permutation and takes nested prefixes. Daily size is `(n_day * budget_pct + 50) // 100`. Only `sampling_seed` varies. Both models retain `model_seed` (`random_state`).
 
-В бюджете 100% все пригодные ранние показы. Runner обучает на них две модели один раз за запуск. Этот общий результат служит точкой сравнения для каждого повтора, но не считается отдельной независимой репликой в каждом из них.
+The 100% budget contains all eligible early impressions. Both models fit once on this pool per run. Each repeat shares the same reference point, which counts as a single fit per method.
 
-## Как читать результаты
+## Reading the results
 
-- `summary.json` связывает каждый повтор и бюджет с записью в `budgets`. У обоих повторов ссылка на 100% указывает на одну запись `shared/budget_100pct`. В каждой записи `results` указывает на `result.json` для классификатора и ранжировщика. Все пути указаны относительно каталога запуска.
-- `manifest.json` перечисляет целые показы бюджета. Его SHA-256 есть в `summary.json` и в `result.json` обеих моделей. У общего бюджета 100% поля `repeat` и `sampling_seed` равны `null`.
-- `result.json` связывает бюджет и повтор с параметрами модели, Git-коммитом, общей валидацией и двумя файлами: `predictions.npz` с `qid` (ID показа), `news_id`, `y`, `score` и `ndcg_per_impression.tsv.gz` с `impression_id`, `user_id`, `ndcg_at_5`. В корне также лежат конфигурация, сведения о среде и исходных файлах, аудит и ID валидации.
-- Для одного повтора соедините NDCG@5 обеих моделей на двух бюджетах по `impression_id`. Для каждого показа вычислите `(rank − cls)` на большем бюджете минус `(rank − cls)` на меньшем. Не соединяйте по `user_id`: у одного пользователя может быть несколько показов. Предсказания, строки валидации и NDCG@5 с `user_id` хранятся локально.
+- `summary.json` maps repeats and budgets to entries in `budgets`. Both repeats reference the same 100% entry `shared/budget_100pct`. Within each entry `results` points to `result.json` for classifier and ranker. Paths are relative to the run directory.
+- `manifest.json` lists complete impressions for the budget. Its SHA-256 appears in `summary.json` and both models' `result.json`. The shared 100% entry sets `repeat` and `sampling_seed` to `null`.
+- `result.json` links budget and repeat to model settings, Git commit, common validation and two files. `predictions.npz` contains `qid` (impression ID), `news_id`, `y` and `score`. `ndcg_per_impression.tsv.gz` contains `impression_id`, `user_id` and `ndcg_at_5`. The root also holds configuration, environment, source details, audit and validation IDs.
+- Within a repeat join both models' per-impression NDCG@5 at two budgets by `impression_id`. Subtract `(rank − cls)` at the lower budget from `(rank − cls)` at the higher budget. A user may contribute several impressions, making `user_id` unsuitable as a join key. Keep predictions, validation rows and NDCG@5 with `user_id` local.
 
-Пример `manifest.json` из игрушечного набора:
+Example `manifest.json` from synthetic data
 
 ```json
 {

@@ -1,116 +1,116 @@
-# Журнал поиска литературы — этап 2
+# Stage 2 literature search log
 
-**Дата всех описанных поисков:** 11 декабря 2026 года, Europe/Moscow. [Обзор и матрица 19 работ](literature-review.md), [задание](01-stage-2-literature.md).
+**Search date for all entries** December 11, 2026, Europe/Moscow. See the [review and 19-study matrix](literature-review.md) and [brief](01-stage-2-literature.md).
 
-## Метод и границы учёта
+## Method and counting limits
 
-Поиск проведён основным агентом и тремя субагентами: основы LTR/смещения; новостные модели/бенчмарки; бюджеты/свежие работы. Итоговый текст дополнительно проверен одним из субагентов; библиография, ближайшие аналоги и числа сверены при сведении.
+A lead agent and three subagents covered LTR foundations and bias, news models and benchmarks, and budgets and recent studies. One subagent reviewed the draft. The final synthesis cross-checked bibliography, closest studies and numerical results.
 
-Использован веб-поиск с точными строками ниже, доменными ограничениями и переходами к полным текстам ACL Anthology, IJCAI, Microsoft Research, ACM/RecSys Challenge, Springer, arXiv и авторским/университетским копиям. Доменный веб-поиск **не выдаётся за поиск во внутреннем интерфейсе** Semantic Scholar, ACM DL или IEEE Xplore. Scopus и Web of Science не использованы: подписочный доступ не проверен. Google Scholar отдельно не использован; вместо него выполнен поиск по Semantic Scholar и открытым первичным площадкам.
+Web searches used the strings below, domain filters and primary texts from ACL Anthology, IJCAI, Microsoft Research, ACM/RecSys Challenge, Springer, arXiv and author or university copies. Domain filters do not constitute native Semantic Scholar, ACM DL or IEEE Xplore searches. Scopus and Web of Science subscription access was unverified, so neither was used. Semantic Scholar and open primary platforms were searched instead of Google Scholar.
 
-Инструмент не предоставляет стабильного полного числа найденных записей. «Просмотрено» означает реально рассмотренные карточки, а «полный текст» — открытый текст статьи. Сниппет не считается проверкой статьи. В первом исследовательском проходе некоторые счётчики не фиксировались; они помечены **н/ф**, не восстановлены предположением и не включены в количественный итог. Для семи заданных тематических запросов затем выполнен отдельный ограниченный повтор с подсчётом карточек. Счётчики разных блоков не суммируются в число уникальных публикаций: источники пересекаются.
+The tool provides no stable total hit count. “Screened” counts records actually examined. “Full text” requires opening the paper beyond snippets. Initial counts marked **NR** were unrecorded, left unknown and excluded from totals. A bounded repeat counted records for seven specified queries. Overlapping sources prevent adding block counts to estimate unique publications.
 
-Окно свежих препринтов: **11.12.2025–11.12.2026**; современный контекст — **2022–2026**. Старые работы включены как основы методов/метрик. Поисковые операторы даты ограничивают веб-выдачу несовершенно; дату включённой публикации проверяли в первичном документе. Номер «2024» в DOI R15 не использован как год: издатель указывает 4 марта 2025.
+Recent preprints covered **December 11, 2025–December 11, 2026** and contemporary work **2022–2026**. Earlier sources cover methods and metrics. Web date filters are imperfect, so inclusion dates were checked in primary documents. The R15 publisher gives March 4, 2025 despite 2024 in the DOI.
 
-## 1. Повтор семи запросов из задания
+## 1. Repeat of seven assigned queries
 
-Интерфейс: веб-поиск; фильтры: без дат и ограничений площадки. Рассмотрены первые пять показанных карточек, либо все, если их меньше. Нулевое число новых полных текстов здесь означает, что повтор предназначался для фиксируемого скрининга; уже прочитанные статьи не пересчитывались как новые открытия.
+Web search without date or platform filters screened the first five results or all available if fewer. Previously read articles did not count as new full texts. Q07 is translated from Russian.
 
-| ID | Точный запрос | Просмотрено карточек | Новых полных текстов в повторе | Решение |
+| ID | Query | Records screened | New full texts | Decision |
 |---|---|---:|---:|---|
-| Q01 | `"news recommendation" "learning curves"` | 5 | 0 | Online/reward curves и общие материалы; прямой опыт на бюджетах показов не найден |
-| Q02 | `"news recommendation" "training data size" ranking` | 5 | 0 | Найден R14 Iwai; ранее проверенный полный текст даёт кривую одной системы |
-| Q03 | `"learning to rank" "training set size" pointwise pairwise` | 5 | 0 | R15 Köppel и generic IR; ранжировщики, не наша пара на новостях |
-| Q04 | `"labeled impressions" ranking classification` | 3 | 0 | Показано три карточки, инженерные/учебные материалы; включений нет |
-| Q05 | `"MIND" XGBoost CatBoost ranking classification` | 5 | 0 | Социальные/общие GBDT материалы и документация; подтверждённого прямого аналога нет |
-| Q06 | `"EB-NeRD" CatBoost LambdaMART data size` | 5 | 0 | Набор, challenge и смежные работы; равнобюджетная парная кривая не установлена |
-| Q07 | `"ранжирование новостей" "объём обучающих данных"` | 5 | 0 | Нерелевантные библиотечные/учебные/новостные страницы; включений нет |
+| Q01 | `"news recommendation" "learning curves"` | 5 | 0 | Online/reward curves and general sources. No direct impression budget experiment |
+| Q02 | `"news recommendation" "training data size" ranking` | 5 | 0 | R14 Iwai, previously verified single-system curve |
+| Q03 | `"learning to rank" "training set size" pointwise pairwise` | 5 | 0 | R15 Köppel and general IR, rankers outside the paired news design |
+| Q04 | `"labeled impressions" ranking classification` | 3 | 0 | Three engineering or educational records, none included |
+| Q05 | `"MIND" XGBoost CatBoost ranking classification` | 5 | 0 | Social/general GBDT material and documentation, no verified match |
+| Q06 | `"EB-NeRD" CatBoost LambdaMART data size` | 5 | 0 | Dataset, challenge and related work, no confirmed matched-budget curve |
+| Q07 | `"news ranking" "training data size"` | 5 | 0 | Irrelevant library, educational or news pages, none included |
 
-**Итого этого ограниченного повтора: 33 карточки, 0 новых полных текстов.** Это не число уникальных статей и не полный охват выдачи. Качественный вывод относится к этим карточкам и отдельно проверенным текстам ниже.
+**Bounded repeat total of 33 records and 0 new full texts.** This counts screened records only. Findings also draw on separately verified texts below.
 
-## 2. Первичный поиск и проверка бюджетных работ
+## 2. Initial search and verification of budget studies
 
-В начальном проходе также выполнены Q01–Q07; количество карточек там н/ф. Включение основывается на пяти прочитанных первоисточниках R13–R17, а не только на результатах повтора.
+The initial pass also ran Q01–Q07 with counts NR. Inclusion relied on five primary texts R13–R17.
 
-| База / точный запрос | Фильтры | Просмотрено / открыто | Итог |
+| Web source and query | Filters | Screened / opened | Outcome |
 |---|---|---|---|
-| Semantic Scholar через веб: `site:semanticscholar.org "Towards Minimal Necessary Data" recommender` | Домен | Карточки н/ф; 1 полный PDF | R17 как требования к данным, не прямой classifier-vs-ranker |
-| arXiv через веб: `site:arxiv.org learning to rank training data size pointwise pairwise NDCG` | Домен | Карточки н/ф; 1 полный текст | R16, затем зафиксирована v2 |
-| ACL через веб: `site:aclanthology.org ranking training set size pointwise pairwise` | Домен | Карточки н/ф; 1 полный PDF и библиография | R13, §§2, 4.1, 4.4, табл. 3, §7 |
-| IEEE через веб: `site:ieeexplore.ieee.org "learning to rank" "training set size" recommendation` | Домен | Карточки н/ф; 0 включённых полных текстов | Релевантный первоисточник не установлен; полнота IEEE не заявляется |
-| ACM через веб: `site:dl.acm.org "data requirements" recommender training data size learning curves` | Домен | Карточки н/ф; 0 включений | Возвращённый ACM материал не соответствовал вопросу |
-| ACM через веб: `site:dl.acm.org news recommendation "training dataset size" ranking` | Домен | Карточки н/ф; 0 включений из этой выдачи | R14 проверен через официальный PDF challenge, не приписан ACM-поиску |
-| arXiv/news через веб: `site:arxiv.org/abs ("news recommendation" OR "news recommender") ("training data" OR "data size" OR scaling) after:2025-12-10 before:2026-12-12` | Домен, окно даты | 2 карточки; 1 полный HTML, 1 abstract | R16 включён после полного v2; arXiv:2611.25606 оставлен за матрицей: только abstract, другая generative задача |
-| Semantic Scholar через веб: `site:semanticscholar.org "news recommendation" "training data size" learning-to-rank` | Домен | 1 релевантная карточка; 1 полный PDF | R17 подтверждён; не новостной head-to-head |
+| Semantic Scholar `site:semanticscholar.org "Towards Minimal Necessary Data" recommender` | Domain | NR, 1 full PDF | R17 for data requirements, indirect comparison |
+| arXiv `site:arxiv.org learning to rank training data size pointwise pairwise NDCG` | Domain | NR, 1 full text | R16, later pinned to v2 |
+| ACL `site:aclanthology.org ranking training set size pointwise pairwise` | Domain | NR, 1 full PDF and bibliography | R13, §§2, 4.1, 4.4, Table 3, §7 |
+| IEEE `site:ieeexplore.ieee.org "learning to rank" "training set size" recommendation` | Domain | NR, 0 included texts | No relevant primary source established |
+| ACM `site:dl.acm.org "data requirements" recommender training data size learning curves` | Domain | NR, 0 inclusions | ACM material outside scope |
+| ACM `site:dl.acm.org news recommendation "training dataset size" ranking` | Domain | NR, 0 inclusions | R14 verified via official challenge PDF separately |
+| arXiv/news `site:arxiv.org/abs ("news recommendation" OR "news recommender") ("training data" OR "data size" OR scaling) after:2025-12-10 before:2026-12-12` | Domain and date | 2 records, 1 full HTML, 1 abstract | Included R16 after reading v2. Excluded arXiv:2611.25606, abstract only and different generative task |
+| Semantic Scholar `site:semanticscholar.org "news recommendation" "training data size" learning-to-rank` | Domain | 1 relevant record, 1 full PDF | R17 confirmed, no direct news comparison |
 
-Для R14 прочитаны официальный PDF, §§2–4, рис. 2, табл. 1. Для R15 — полный текст Springer, §5.4 и рис. 5. Для R16 — полный HTML v2, §§3–6 и ограничения. Графики R14/R15 использованы качественно, координаты точек не оцифровывались. Препринт **[Generative News Recommendation Reproduces Popularity: A Memorization-Based Analysis](https://arxiv.org/abs/2611.25606)** (19.11.2026) найден в свежем окне, но его полный экспериментальный текст не проверен: он не увеличивает число включённых работ.
+Checks covered R14 official PDF §§2–4, Fig. 2 and Table 1, R15 Springer §5.4 and Fig. 5, and R16 HTML v2 §§3–6 and limitations. R14/R15 charts informed qualitative conclusions without digitization. The search found **[Generative News Recommendation Reproduces Popularity: A Memorization-Based Analysis](https://arxiv.org/abs/2611.25606)** (November 19, 2026) but excluded it pending full experimental verification.
 
-## 3. Основы LTR и смещение кликов
+## 3. LTR foundations and click bias
 
-Интерфейс: веб-поиск без фильтров даты, затем первичные PDF и поиск по разделам. Счётчики относятся к пакету запросов, а не к каждой строке отдельно.
+Web searches without date filters led to primary PDFs and section searches. Counts apply to query batches.
 
-| Пакет точных запросов | Что реально прочитано | Решение |
+| Query batch | Material reviewed | Decision |
 |---|---|---|
-| `Liu 2009 Learning to Rank for Information Retrieval 10.1561/1500000016 pdf`; `Burges From RankNet to LambdaRank to LambdaMART 2010 Microsoft Research pdf`; `Joachims Swaminathan Schnabel 2017 Unbiased Learning-to-Rank with Biased Feedback 10.1145/3018661.3018699`; `RankNet A Ranking Approach to Learning 2005 Burges Shaked Renshaw Lazier Deeds Hamilton Hull` | Карточки н/ф; открыты 4 полных текста: Liu в двух копиях, Burges 2010, Joachims 2017 | 3 уникальные работы R03–R05; обе копии Liu дедуплицированы |
-| `"Learning to Rank using Gradient Descent" RankNet 2005 PDF Burges Shaked Renshaw Lazier Deeds Hamilton Hull`; `"ListNet: Learning to Rank" 2007 PDF Cao Qin Liu Tsai Li SIGIR`; `"Learning to Rank Using Gradient Descent" ICML 2005 DOI RankNet` | Карточки н/ф; 2 полных текста: ICML RankNet, MSR ListNet | R06–R07; ListNet report и conference paper — одна работа |
+| `Liu 2009 Learning to Rank for Information Retrieval 10.1561/1500000016 pdf`, `Burges From RankNet to LambdaRank to LambdaMART 2010 Microsoft Research pdf`, `Joachims Swaminathan Schnabel 2017 Unbiased Learning-to-Rank with Biased Feedback 10.1145/3018661.3018699`, `RankNet A Ranking Approach to Learning 2005 Burges Shaked Renshaw Lazier Deeds Hamilton Hull` | NR, 4 texts including two Liu copies, Burges 2010 and Joachims 2017 | 3 unique studies R03–R05 after deduplication |
+| `"Learning to Rank using Gradient Descent" RankNet 2005 PDF Burges Shaked Renshaw Lazier Deeds Hamilton Hull`, `"ListNet: Learning to Rank" 2007 PDF Cao Qin Liu Tsai Li SIGIR`, `"Learning to Rank Using Gradient Descent" ICML 2005 DOI RankNet` | NR, 2 texts, ICML RankNet and MSR ListNet | R06–R07, ListNet report and paper counted once |
 
-Итого проверены **5 уникальных работ**, 6 полнотекстовых копий. Локаторы: R03 §§2–4, 6.1–6.2 и табл. 6.4–6.11; R04 §§1–4; R05 §§6–7; R06 §§5–6; R07 §§6.1–6.2 технического отчёта. Изменение количества training clicks у R05 не записано как изменение количества показов. Вторичные DBLP/ResearchGate/Wikipedia карточки не являются доказательством содержания. Финальная библиографическая проверка исправила ListNet на **ICML 2007**, DOI **10.1145/1273496.1273513**: SIGIR в первоначальном запросе оказался ошибочным.
+Verified **5 distinct studies** from 6 full-text copies. Locations include R03 §§2–4, 6.1–6.2 and Tables 6.4–6.11, R04 §§1–4, R05 §§6–7, R06 §§5–6 and R07 report §§6.1–6.2. R05 varies training clicks independently of any claim about impression counts. Secondary DBLP, ResearchGate and Wikipedia entries cannot verify content. Final checks corrected the initial SIGIR assumption for ListNet to **ICML 2007**, DOI **10.1145/1273496.1273513**.
 
-## 4. Новостные архитектуры и бенчмарки
+## 4. News architectures and benchmarks
 
-Интерфейс: веб-поиск без фильтров времени, затем полные IJCAI/ACL/DTU тексты.
+Web searches without time filters led to full IJCAI, ACL and DTU texts.
 
-| Пакет точных запросов | Просмотрено и открыто | Решение |
+| Query batch | Screened and opened | Decision |
 |---|---|---|
-| `NRMS A News Recommendation Model for News Articles with Multi-Head Self-Attention 2019 MIND paper pdf`; `NAML Neural News Recommendation with Attentive Multi-View Learning 2019 PDF MIND`; `LSTUR Long- and Short-term User Representation with Hierarchical Bias 2019 PDF MIND`; `EB-NeRD dataset 2024 paper evaluation split PDF` | 8 релевантных карточек; полные тексты 4 уникальных работ | R08–R10, R12; названия поисковых запросов не принимались за библиографию |
-| `"EB-NeRD: A Large-Scale Dataset for News Recommendation" RecSys 2024 pdf`; `UNBERT news recommendation MIND SIGIR 2021 paper pdf`; `NAML MIND-small train validation test 2019 Table 2`; `NRMS MIND-small 2019 MIND dataset Table 2` | 8 карточек; прочитаны DTU EB-NeRD и IJCAI UNBERT, перепроверены ранние MSN статьи | Добавлен R11; исправлена ошибочная площадка в запросе: UNBERT — IJCAI |
-| `NeurIPS 2023 Revisiting Offline Evaluation for Implicit Recommendation paper authors pdf`; `"Revisiting Offline Evaluation for Implicit Recommendation" NeurIPS 2023` | 6 карточек; официальный NeurIPS контекст, затем попытка ACM DOI | Указанный заголовок/площадка не подтверждены. Близкая RecSys 2019 работа DOI 10.1145/3298689.3347069 не включена: ACM полный текст не получен |
+| `NRMS A News Recommendation Model for News Articles with Multi-Head Self-Attention 2019 MIND paper pdf`, `NAML Neural News Recommendation with Attentive Multi-View Learning 2019 PDF MIND`, `LSTUR Long- and Short-term User Representation with Hierarchical Bias 2019 PDF MIND`, `EB-NeRD dataset 2024 paper evaluation split PDF` | 8 relevant records, 4 distinct full texts | R08–R10, R12. Bibliography checked independently of query wording |
+| `"EB-NeRD: A Large-Scale Dataset for News Recommendation" RecSys 2024 pdf`, `UNBERT news recommendation MIND SIGIR 2021 paper pdf`, `NAML MIND-small train validation test 2019 Table 2`, `NRMS MIND-small 2019 MIND dataset Table 2` | 8 records, DTU EB-NeRD and IJCAI UNBERT read, early MSN papers rechecked | Added R11 and corrected UNBERT venue to IJCAI |
+| `NeurIPS 2023 Revisiting Offline Evaluation for Implicit Recommendation paper authors pdf`, `"Revisiting Offline Evaluation for Implicit Recommendation" NeurIPS 2023` | 6 records, official NeurIPS context and ACM DOI attempt | Title/venue unverified. Related RecSys 2019 DOI 10.1145/3298689.3347069 excluded without ACM full text |
 
-Итого этой подзадачи **5 уникальных включённых работ**. Повторная проверка исправила LSTUR на ACL 2019. R08/R09/R10 используют собственные старые MSN периоды, не официальный MIND. R11 называет small свою выборку из large; её 199 998/50 002/100 000 показов из табл. 1 нельзя приравнивать к release нашего пилота без проверки ID. Числа EB-NeRD взяты из R12, а не из несовпадающих описаний других команд.
+**5 distinct studies included.** Rechecking corrected LSTUR to ACL 2019. R08/R09/R10 use historical MSN periods outside official MIND. R11 calls a subset of large “small.” Its 199,998/50,002/100,000 impressions in Table 1 require ID verification before comparison with the pilot release. EB-NeRD counts follow R12 where team descriptions differ.
 
-## 5. Проверка обязательных источников, инструментов и цитирований
+## 5. Required sources, tools and citations
 
-Основной агент открыл полные тексты R01 MIND и R02 Alari напрямую по URL задания; также R18 XGBoost и R19 о cumulated gain. Итого здесь **4 включённые работы**. Дополнительно открыты официальный сайт MIND, scorer `evaluate.py`, arXiv bibliographic records и авторские страницы; это вспомогательные источники, не новые строки матрицы.
+The lead agent opened R01 MIND and R02 Alari via the supplied URLs, plus R18 XGBoost and R19 on cumulated gain, for **4 included studies**. The official MIND site, scorer `evaluate.py`, arXiv records and author pages served as supporting sources only.
 
-Веб-запросы начального направленного поиска ниже выполнены без фильтров даты, если они не записаны в строке. Число карточек первоначально н/ф; результат отмечен без количественных заявлений:
+Initial targeted web queries used no date filter unless specified. Initial record counts were NR.
 
-| Точный запрос | Проверка / решение |
+| Query | Verification or decision |
 |---|---|
-| `"news recommendation" "pointwise" "pairwise" "training" "data"` | Указатель на R13; после него прочитан официальный ACL PDF |
-| `"news recommendation" "learning curves" Alari` | Перепроверка R02 по полному PDF; кривой обеих целей не найдено |
-| `site:ieeexplore.ieee.org "news recommendation" "data efficiency"` | Прямого аналога не установлено; внутренний IEEE поиск не заявляется |
-| `site:aclanthology.org "MIND" "training data" "sampling"` | Проверен R13; нерелевантный Mind-Data про психотерапию исключён |
-| `Järvelin Kekäläinen 2002 Cumulated gain-based evaluation IR techniques pdf` | R19: DOI и авторские данные сверены по университетской записи, содержание по PDF |
-| `"MIND: A Large-scale Dataset for News Recommendation" "learning" "2026"` | Направленный поиск продолжений; без заявления полного citation graph |
-| `"Exploiting Contextual Normalizations and Article Endorsement" citations` | Полнотекстовые копии/метаданные R02 дедуплицированы |
-| `"MIND: A Large-scale Dataset for News Recommendation" "learning curves"` | Смежные и нерелевантные результаты не добавлены без проверки |
-| `"Exploiting Contextual Normalizations and Article Endorsement" -site:dl.acm.org -site:recsys.eb.dk` | Найдены университетские копии той же R02; не новые работы |
-| `"MIND" "classifier" "ranker" "learning curves"` | Просмотрены первые 5 карточек; 0 полных текстов, все исключены: negation parsing, generic ML/patent, partial parsing, учебник, агрегатор |
-| `"Learning to Rank: From Pairwise Approach to Listwise Approach" "1277763"` | 0 результатов; предполагаемый SIGIR DOI не подтверждён и удалён из черновика |
-| `"Cao" "Listwise Approach" "10.1145"`; `"Learning to rank" "129–136" 2007 DOI` | Проверены 2 библиографические карточки ML Anthology и DBLP; R07 подтверждён как ICML 2007 с DOI 10.1145/1273496.1273513 |
+| `"news recommendation" "pointwise" "pairwise" "training" "data"` | Led to R13 and its official ACL PDF |
+| `"news recommendation" "learning curves" Alari` | R02 PDF rechecked, no curves for both objectives |
+| `site:ieeexplore.ieee.org "news recommendation" "data efficiency"` | No direct match established. No native IEEE search claimed |
+| `site:aclanthology.org "MIND" "training data" "sampling"` | Verified R13. Excluded unrelated psychotherapy Mind-Data |
+| `Järvelin Kekäläinen 2002 Cumulated gain-based evaluation IR techniques pdf` | R19 DOI and authors checked via university record, content via PDF |
+| `"MIND: A Large-scale Dataset for News Recommendation" "learning" "2026"` | Targeted follow-up without exhaustive citation coverage |
+| `"Exploiting Contextual Normalizations and Article Endorsement" citations` | Deduplicated R02 copies and metadata |
+| `"MIND: A Large-scale Dataset for News Recommendation" "learning curves"` | Omitted unverified related and irrelevant results |
+| `"Exploiting Contextual Normalizations and Article Endorsement" -site:dl.acm.org -site:recsys.eb.dk` | University copies of R02 counted once |
+| `"MIND" "classifier" "ranker" "learning curves"` | First 5 screened, 0 full texts. Excluded negation parsing, generic ML/patent, partial parsing, textbook and aggregator |
+| `"Learning to Rank: From Pairwise Approach to Listwise Approach" "1277763"` | 0 results. Removed unverified SIGIR DOI from draft |
+| `"Cao" "Listwise Approach" "10.1145"`, `"Learning to rank" "129–136" 2007 DOI` | Checked 2 records in ML Anthology and DBLP. Confirmed R07 as ICML 2007 with DOI 10.1145/1273496.1273513 |
 
-Проверены R01 §§3.1, 5.1, табл. 3; R02 §§4.1.4, 5, 6.2, табл. 1–2. Таблицы дополнительно открыты как страницы PDF. Для R18 прочитан §6 и Yahoo LTRC табл. 4; R19 — §§2–3. Проверка современного R16 повторена основным агентом; уточнены title/v2 и разные составы батчей.
+Checks covered R01 §§3.1, 5.1 and Table 3, R02 §§4.1.4, 5, 6.2 and Tables 1–2. Tables were also viewed as PDF pages. R18 §6 and Yahoo LTRC Table 4 and R19 §§2–3 were read. The lead agent rechecked R16 title, v2 and batch differences.
 
-### Проход по ссылкам и цитирующим работам Wu / Alari
+### Tracing references and citations of Wu and Alari
 
-- **Назад от Wu:** библиография и обсуждение моделей R01 ведут к NAML, NRMS и LSTUR; все три полных текста прочитаны (R08–R10). Это ограниченный тематический проход, не все ссылки статьи.
-- **Назад от Alari:** проверен reference list; по его ссылке [4] открыта первичная страница **[Learning to Rank with Nonsmooth Cost Functions](https://proceedings.neurips.cc/paper/2006/hash/af44c4c56f385c43f2529f9b1b018f6a-Abstract.html)**, Burges, Ragno, Le, NIPS 2006. Проверены библиография и abstract; экспериментальный PDF этой ссылки отдельно не разобран, поэтому она не увеличивает матрицу. R04 даёт отдельное более позднее полное объяснение методов. Полный reference list не объявляется прочитанным корпусом.
-- **Вперёд от Wu:** R13 в своей библиографии прямо цитирует MIND (ACL PDF, p.12); прочитан его экспериментальный протокол. Дополнительный запрос `site:semanticscholar.org/paper "MIND: A Large-scale Dataset for News Recommendation"`: просмотрены первые 5 карточек; 0 новых полных текстов, большинство — смежные работы/обзоры, не прямой ответ.
-- **Поиск продолжений Alari:** запрос `site:semanticscholar.org "Exploiting Contextual Normalizations and Article Endorsement"` не дал проверенной самостоятельной citing-paper карточки. Затем запрос `"Exploiting Contextual Normalizations and Article Endorsement" "2025" citations`: просмотрены первые 5 карточек; найден и открыт 1 дополнительный первичный PDF **[From Sequences to Profiles](https://doi.org/10.1145/3758126.3758133)**. Его список литературы содержит R02; работа о universal behavioral profiles для RecSys Challenge 2025 исключена из матрицы как другая задача. Проверка `Alari` в полном R12 не дала совпадения; R12 не объявлен установленной citing-paper R02.
+- **Wu references.** R01 references and model discussion led to full texts of NAML, NRMS and LSTUR (R08–R10). This was selective tracing.
+- **Alari references.** Reference [4] led to **[Learning to Rank with Nonsmooth Cost Functions](https://proceedings.neurips.cc/paper/2006/hash/af44c4c56f385c43f2529f9b1b018f6a-Abstract.html)**, Burges, Ragno and Le, NIPS 2006. Only bibliography and abstract were checked, so the matrix excludes it. R04 provides a later full methodological account. The bibliography was not treated as a corpus of verified papers.
+- **Papers citing Wu.** R13 cites MIND (ACL PDF, p. 12). Its experimental protocol was read. The first 5 records for `site:semanticscholar.org/paper "MIND: A Large-scale Dataset for News Recommendation"` yielded 0 new full texts and mostly related work or reviews.
+- **Papers citing Alari.** `site:semanticscholar.org "Exploiting Contextual Normalizations and Article Endorsement"` returned no independently verified citing record. The first 5 results for `"Exploiting Contextual Normalizations and Article Endorsement" "2025" citations` yielded 1 additional primary PDF, **[From Sequences to Profiles](https://doi.org/10.1145/3758126.3758133)**. It cites R02 but addresses universal behavioral profiles for RecSys Challenge 2025 and was excluded. Searching R12 for `Alari` returned no match. R12 remains unconfirmed as a citation of R02.
 
-Это фактически выполненные ограниченные прямые/обратные переходы. Полные списки цитирований Google Scholar, Semantic Scholar, Scopus и WoS не выгружались; отсутствие найденного точного аналога нельзя переносить на весь citation graph.
+These limited searches traced citations in both directions. No complete citation lists were exported from Google Scholar, Semantic Scholar, Scopus or WoS. The negative finding cannot extend to the entire citation graph.
 
-### Доступ и ограничения
+### Access limitations
 
-- DOI-переходы к ACM для R02, R07 и R19 вернули ошибку веб-инструмента; использованы официальный PDF challenge, MSR report/ML Anthology и копия первичного текста в университете. Ошибка перехода не означает, что статья отсутствует или закрыта для всех пользователей.
-- `https://dl.acm.org/doi/10.1145/3298689.3347069` не открылся; содержательные выводы об этой работе не сделаны.
-- Нет утверждения о выполненном поиске внутри подписочных Scopus/WoS или внутри IEEE Xplore. Доступные альтернативы и доменные запросы перечислены явно.
-- [Лидерборд MIND](https://msnews.github.io/#leaderboard) прочитан, но воспроизводимый текущий SOTA не установлен. Ранги/квартили — **[ТРЕБУЕТ ПРОВЕРКИ]**, год рейтинга не подставлялся предположением.
+- ACM DOI requests for R02, R07 and R19 failed in the web tool. Alternatives were the official challenge PDF, MSR report/ML Anthology and university copy respectively. Tool failures cannot establish universal unavailability.
+- `https://dl.acm.org/doi/10.1145/3298689.3347069` failed to open. No substantive conclusions followed.
+- No native searches of subscription Scopus/WoS or IEEE Xplore are claimed. Alternatives and domain queries appear above.
+- The [MIND leaderboard](https://msnews.github.io/#leaderboard) was read. Reproducible current SOTA remains unknown. Rankings and quartiles **[VERIFY]**. No ranking year was assumed.
 
-## Дедупликация и финальный отбор
+## Deduplication and final selection
 
-Включено **19 уникальных работ: 5 LTR + 5 news + 5 budget + 4 основных источника**. DOI используется как основной ключ; при его отсутствии — авторы/название/год и идентификатор версии. Препринт и финальная публикация XGBoost объединены; ListNet report и ICML paper объединены; конференционное предшествие и журнальный вариант Köppel не считаются двумя строками; зеркала PDF не считаются новыми работами.
+**19 distinct studies** comprise 5 LTR, 5 news, 5 budget and 4 core papers. DOI was the primary key, with authors, title, year and version ID as fallback. XGBoost preprint and article, ListNet report and ICML paper, and Köppel conference and journal versions each count once. PDF mirrors add no papers.
 
-Включались: основы различения целей; проверенные новостные протоколы; первичные сравнения целей; работы с анализом количества данных; метрические и bias-ограничения. Исключались: только сниппеты/непрочитанные full text, агрегаторные SOTA claims, другая задача без нужного методического вклада, некорректная библиография и непроверенные экспериментальные утверждения. Матрица и карточки фиксируют, какая именно часть вопроса закрыта каждой работой.
+Inclusion covered objective taxonomy, verified news protocols, primary objective comparisons, data volume, metrics and bias. Exclusions covered snippets or unread texts, aggregator SOTA claims, unrelated tasks without relevant methods, incorrect bibliography and unverified experimental claims. The matrix and study notes identify each contribution.
 
-Поиск ограниченный, поэтому итоговая формулировка: **«точный аналог не найден в пределах описанного поиска»**. Он не устанавливает новизну и не завершает подбор журналов.
+**No exact match was found within the documented search.** Novelty and journal selection remain open.

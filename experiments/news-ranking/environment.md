@@ -1,13 +1,10 @@
-# Среда пересчёта на Mac
+# Mac environment for the full rerun
 
-Финальный запуск шёл с 15 декабря 2026 г. 23:53:58 по 16 декабря 01:34:00 МСК.
-Все 336 записей манифеста содержат платформу Mac. Журнал и метаданные фиксируют
-macOS 15.8.3 arm64, 14 логических CPU, 51 539 607 552 байта памяти и
-CPython 3.13.11 (Clang 21.1.4). Модель процессора по системной проверке — Apple M4 Pro.
-Два процесса `spawn` с общей доступной только для чтения матрицей через mmap,
-по четыре потока на модель. Сначала выполнялись наиболее долгие CatBoost Ranker.
+The final run started at 23:53:58 on December 15, 2026 and finished at 01:34:00 on December 16, Moscow time.
+All 336 manifest entries identify the Mac platform. Logs and metadata record macOS 15.8.3 arm64, 14 logical CPUs, 51,539,607,552 bytes of memory and CPython 3.13.11 (Clang 21.1.4). A system check identified an Apple M4 Pro.
+Two `spawn` processes shared a read-only memory-mapped matrix with four threads per model. The longest CatBoost Ranker jobs ran first.
 
-| Пакет | Зафиксировано в протоколе Mac | Найдено при ревью |
+| Package | Recorded in Mac protocol | Found during review |
 |---|---|---|
 | numpy | 2.4.6 | 2.4.6 |
 | pandas | 2.2.3 | 2.2.3 |
@@ -17,18 +14,13 @@ CPython 3.13.11 (Clang 21.1.4). Модель процессора по сист�
 | scikit-learn | 1.6.1 | 1.6.1 |
 | matplotlib | 3.10.0 | 3.10.0 |
 | psutil | 5.9.5 | 5.9.5 |
-| scipy | нет в протоколе | 1.16.3 |
+| scipy | Unrecorded | 1.16.3 |
 
-При ревью в исходном окружении получены Darwin arm64, macOS 15.8.3
-(24H241), Python 3.13.11. Из xgboost.build_info() — Clang 15.0.0, OpenMP,
-BUILTIN_PREFETCH_PRESENT и MM_PREFETCH_PRESENT включены, CUDA, NCCL, RMM,
-FEDERATED, DLOPEN_NCCL и DEBUG выключены. libxgboost.dylib связан с libc++.
-Контрольных сумм загруженных при обучении бинарных библиотек в журнале нет.
+Inspection of the original environment confirmed Darwin arm64, macOS 15.8.3 (24H241) and Python 3.13.11.
+xgboost.build_info() reported Clang 15.0.0 with OpenMP, BUILTIN_PREFETCH_PRESENT and MM_PREFETCH_PRESENT enabled and CUDA, NCCL, RMM, FEDERATED, DLOPEN_NCCL and DEBUG disabled. libxgboost.dylib links to libc++. Training logs lack checksums for loaded binary libraries.
 
-Файл requirements-mac.lock получен при ревью из importlib.metadata исходного
-окружения uv. Это снимок версий без хешей дистрибутивов. Отдельный lock
-на момент старта не сохранился. Для чистого окружения на Mac с установленным
-uv и библиотекой OpenMP выполните из корня репозитория
+Reviewers generated requirements-mac.lock using importlib.metadata in the original uv environment. It pins versions without distribution hashes. No separate lock from startup survived.
+For a clean Mac environment with uv and OpenMP installed, run the following from the repository root.
 
 ```bash
 uv venv --python 3.13.11 .venv-news-ranking
@@ -36,27 +28,9 @@ uv pip sync --python .venv-news-ranking/bin/python experiments/news-ranking/requ
 export MPLBACKEND=Agg
 ```
 
-## От исходного запуска к публикации
+## From the original run to publication
 
-- `start.sh` запускал `mac_grid.py` через caffeinate. Основные функции из
-  кодовых ячеек v3 были сохранены как `v3.py` без автоматического вызова main.
-  `local.py` выставлял локальные пути, проверял протокол, распаковывал файлы
-  и готовил кэш, `eb.py` запускал повторный аудит. Отчёты pilot и scale из
-  предварительной диагностики Colab использовались для допуска. Ни одно
-  облачное предсказание не вошло в анализ статьи.
-- В открытом шаблоне v3 два номера событий заменены на KEEP_EVENT и DROP_EVENT.
-  В публичной версии переименованы проект и поле code. Для проверки старых
-  прогнозов используется исходный движок из закрытой копии после сверки SHA-256. Исходный протокол
-  хеширует AST функций, настройки и версии. Он не покрывает оболочку запуска.
-- Опубликованный mac_grid.py — адаптация сохранённого локального запуска.
-  Пути и проверка аудита передаются через CLI. Подготовка кэша включена в
-  train. Убраны команды macOS, обращения к прежней папке Colab, проверка её
-  двух диагностических файлов и диагностический запуск из local.py. Блокировка
-  охватывает весь вызов. Сохранены обработка выборок, два процесса,
-  порядок приоритетов, проверка перед продолжением и запись через commit.
-  Завершающие verify и analyze вызываются явно.
-- check, materialize, replay и тесты подготовлены для ревью. independent
-  адаптирован из проверки отчёта, теперь пересобирает dev вместо чтения старого
-  кэша. compare_saved сопоставляет уже сохранённые результаты. Сырые журналы,
-  исходные пути, данные, ID и прогнозы остаются закрытыми. Хеши исходников и
-  файлов см. в [provenance.json](../../results/news-ranking/provenance.json).
+- `start.sh` launched `mac_grid.py` via caffeinate. Core functions from v3 notebook cells became `v3.py` without an automatic main call. `local.py` set local paths, verified the protocol, extracted files and prepared the cache. `eb.py` repeated the audit. Preliminary Colab pilot and scale reports informed the decision to proceed. The paper excludes all cloud predictions.
+- In the public v3 template, KEEP_EVENT and DROP_EVENT replace two event IDs. The public version renames the project and code field and translates comments into English. Historical verification uses the original private engine after checking SHA-256. The original protocol hashes function ASTs, settings and versions. Its coverage excludes the launcher.
+- The published mac_grid.py adapts the saved local runner. Paths and audit approval pass through the CLI. Training includes cache preparation. The adaptation removes macOS commands, references to the old Colab directory, checks of its two diagnostic files and the diagnostic run from local.py. A lock covers the entire invocation. Sampling, two processes, job priority, resume checks and writes through commit remain intact. Invoke verify and analyze explicitly at the end.
+- The check, materialize and replay scripts and tests were prepared for review. The independent script adapts the report verification and rebuilds dev instead of loading the old cache. The compare_saved script compares existing results. Raw logs, original paths, data, IDs and predictions stay private. See [provenance.json](../../results/news-ranking/provenance.json) for source and artifact hashes.
