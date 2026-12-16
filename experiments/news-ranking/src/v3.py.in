@@ -1,0 +1,448 @@
+MODE = 'plan'
+PROJECT = 'news-ranking-v3'
+INPUT = 'zip'  # zip: private Drive inputs/; local: /content/data/{mind,eb}
+APPROVED_AUDIT = ''  # новый SHA режима audit v3
+APPROVED_RESOURCES = False
+MAX_NEW = 1  # 1 для первого run; 0 без ограничения числа новых jobs
+STOP_AFTER_HOURS = 8.0  # мягкий лимит: не прерывает fit
+CHECK_EVERY_HASH_ON_RESUME = True  # False: проверять размеры и JSON, полные SHA в verify и analyze
+
+import csv, gc, hashlib, io, json, os, platform, re, shutil, sys, threading, time, uuid, zipfile
+from pathlib import Path
+from datetime import datetime
+from itertools import product, permutations, islice
+from functools import lru_cache
+from collections import Counter
+from importlib.metadata import version
+from contextlib import contextmanager
+import numpy as np, pandas as pd, pyarrow.parquet as pq, psutil
+import matplotlib.pyplot as plt
+from xgboost import XGBClassifier,XGBRanker
+from catboost import CatBoostClassifier,CatBoostRanker
+START=time.monotonic()
+def ck(x,msg):
+    if not x: raise ValueError(msg)
+def js(x): return json.dumps(x,ensure_ascii=True,sort_keys=True,separators=(',',':'),allow_nan=False)
+def sha(b): return hashlib.sha256(b).hexdigest()
+def dig(x): return sha(js(x).encode())
+def filehash(p):
+    with p.open('rb') as h: return hashlib.file_digest(h,'sha256').hexdigest()
+def ah(a):
+    h=hashlib.sha256(js([str(a.dtype),a.shape]).encode()); h.update(memoryview(np.ascontiguousarray(a)).cast('B')); return h.hexdigest()
+def host(): return dict(platform=platform.platform(),cpu=os.cpu_count(),ram=psutil.virtual_memory().total,python=sys.version)
+ck(MODE in 'plan test restore audit pilot scale status run verify analyze'.split(),'MODE')
+ck(INPUT in ('local','zip') and re.fullmatch('[a-zA-Z0-9_-]+',PROJECT),'settings')
+ck(isinstance(MAX_NEW,int) and MAX_NEW>=0 and STOP_AFTER_HOURS>0,'limits')
+SETS={'mind':'dev','eb':'validation'}; LIB=('xgb','cat'); FEAT=('F0','F1'); VAR=list(product(LIB,FEAT,('cls','rank')))
+SEEDS=tuple(range(42,47)); PCTS=(10,25,50,75,100); B=[(p,s) for s in SEEDS for p in PCTS[:-1]]+[(100,None)]
+PLAN=[(d,p,s,l,f,r) for d in SETS for p,s in B for l,f,r in VAR]
+def name(k): return '_'.join(map(str,k))
+KEYS={name(k):k for k in PLAN}; ck(len(PLAN)==len(KEYS)==336 and sum(k[1]==100 for k in PLAN)==16,'grid')
+XBASE=dict(n_estimators=200,max_depth=4,learning_rate=.05,min_child_weight=1.,subsample=1.,colsample_bytree=1.,reg_alpha=0.,reg_lambda=1.,max_bin=256,tree_method='hist',device='cpu',n_jobs=4,random_state=42)
+CBASE=dict(iterations=200,depth=4,learning_rate=.05,random_seed=42,task_type='CPU',thread_count=4,use_best_model=False,verbose=False,allow_writing_files=False)
+PARAM={'xgb':{'cls':dict(XBASE,objective='binary:logistic',eval_metric='logloss'),'rank':dict(XBASE,objective='rank:ndcg',eval_metric='ndcg@5',lambdarank_pair_method='mean',lambdarank_num_pair_per_sample=4,lambdarank_unbiased=False,ndcg_exp_gain=True)},'cat':{'cls':dict(CBASE,loss_function='Logloss'),'rank':dict(CBASE,loss_function='YetiRank:mode=NDCG')}}
+ENV={k:version(k) for k in ('numpy','pandas','pyarrow','xgboost','catboost','scikit-learn','matplotlib','psutil')}; ENV['python']='.'.join(map(str,sys.version_info[:2]))
+COUNTS={'mind/train':[156965,156964,5843441,236343,0],'mind/dev':[73152,73152,2740998,111383,0],'eb/train':[232887,232887,2585747,233763,514],'eb/validation':[244647,244647,2928942,245622,667]}
+MIND={'train/news.tsv':'cd49d7da275e9c405f627d75a0de9d4ec6ad43ff8a8db5d23a447591676e09d6','train/behaviors.tsv':'a424547c8fa17c9ea4879c2110221c2b2f2709f4f7615ede0b0d8e4765158658','dev/news.tsv':'e5d144667558c449d16084fe6bfa01940c2f5d5785ea9f9110292bc3b94eb822','dev/behaviors.tsv':'b6c460e33b1a8693252ded6e626da7d3ccf78920eea2ec11889020bb7d8443ef'}
+EB=['articles.parquet']+[s+'/'+f+'.parquet' for s in ('train','validation') for f in ('behaviors','history')]
+FILES=['mind/'+k for k in MIND]+['eb/'+k for k in EB]
+D=Path('/content/data'); HOME=Path('/content/drive/MyDrive')/PROJECT; ROOT=HOME/'experiment'; JOB=ROOT/'jobs'
+print('Planned:',len(PLAN),'Versions:',ENV,'Host:',host())
+
+def connect():
+    from google.colab import drive
+    drive.mount('/content/drive')
+    ck(HOME.parent.is_dir(),'Drive not mounted')
+    ROOT.mkdir(exist_ok=True,parents=True)
+    print('Private folder:',ROOT)
+
+def publish(p,b):
+    p.parent.mkdir(parents=True,exist_ok=True); h=sha(b)
+    if p.exists():
+        ck(filehash(p)==h,'Different existing file: '+str(p)); return h
+    tmp=p.parent/('.partial-'+uuid.uuid4().hex)
+    with tmp.open('xb') as f: f.write(b); f.flush()
+    ck(filehash(tmp)==h and not p.exists(),'write conflict or incomplete upload: '+str(p))
+    tmp.rename(p); ck(filehash(p)==h,'Drive readback failed: '+str(p)); return h
+
+def put(p,obj): return publish(p,js(dict(payload=obj,checksum=dig(obj))).encode())
+def get(p):
+    doc=json.loads(p.read_bytes()); ck(dig(doc['payload'])==doc['checksum'],'metadata checksum: '+str(p)); return doc['payload']
+def npbytes(a):
+    buf=io.BytesIO(); np.save(buf,a,allow_pickle=False); return buf.getvalue()
+
+def stage():
+    if INPUT=='zip':
+        for archive,mapping in [('MINDsmall_train.zip',{'train/'+x:x for x in ('news.tsv','behaviors.tsv')}),('MINDsmall_dev.zip',{'dev/'+x:x for x in ('news.tsv','behaviors.tsv')}),('ebnerd_small.zip',{x:x for x in EB})]:
+            src=HOME/'inputs'/archive; local=Path('/content')/('v3-'+archive); shutil.copyfile(src,local)
+            eb=archive.startswith('eb')
+            if eb: ck(filehash(local)=='84fc6fc902b8e8dad8383835c90185d54e0916060586d428ced391da4a92bd4f','unexpected EB zip')
+            with zipfile.ZipFile(local) as z:
+                for dest,suffix in mapping.items():
+                    cand=[x for x in z.namelist() if x==suffix or x.endswith('/'+suffix)]
+                    ck(len(cand)==1,archive+' ambiguous or missing '+suffix)
+                    out=D/('eb' if eb else 'mind')/dest; out.parent.mkdir(parents=True,exist_ok=True)
+                    tmp=out.with_suffix('.extracting')
+                    with z.open(cand[0]) as a,tmp.open('wb') as b: shutil.copyfileobj(a,b)
+                    tmp.replace(out)
+    checks={k:filehash(D/k) for k in FILES}
+    for k,h in MIND.items(): ck(checks['mind/'+k]==h,'MIND hash: '+k)
+    return checks
+
+@contextmanager
+def measure():
+    proc=psutil.Process(); stop=threading.Event(); t=time.monotonic(); stats={'rss_sample_max_bytes':proc.memory_info().rss}
+    def monitor():
+        while not stop.wait(.1): stats['rss_sample_max_bytes']=max(stats['rss_sample_max_bytes'],proc.memory_info().rss)
+    th=threading.Thread(target=monitor,daemon=True); th.start()
+    try: yield stats
+    finally: stop.set(); th.join(); stats['seconds']=time.monotonic()-t
+
+def tsv(p,n):
+    csv.field_size_limit(32*1024*1024)
+    with p.open(encoding='utf-8-sig',newline='') as h:
+        for i,row in enumerate(csv.reader(h,delimiter=chr(9),quoting=csv.QUOTE_NONE),1):
+            ck(len(row)==n,f'{p}:{i} invalid width'); yield row
+def par(p,cols):
+    pf=pq.ParquetFile(p); ck(set(cols)<=set(pf.schema_arrow.names),str(p)+' schema')
+    for batch in pf.iter_batches(batch_size=4096,columns=cols):
+        for row in batch.to_pylist(): yield tuple(row[k] for k in cols)
+def key(x):
+    ck(isinstance(x,(str,int)) and str(x).strip()!='','invalid ID'); return str(x)
+def stamp(t):
+    ck(isinstance(t,datetime) and not pd.isna(t),'invalid datetime'); return t
+def catalog(d,split):
+    source=((r[0],r[1],r[3]) for r in tsv(D/d/split/'news.tsv',8)) if d=='mind' else par(D/d/'articles.parquet',['article_id','category','title'])
+    out={}
+    for i,c,t in source:
+        i=key(i); ck(i not in out and isinstance(t,str),'duplicate article or missing title'); out[i]=(key(c),t)
+    ck(out,'empty catalog'); return out
+def raw(d,split):
+    base=D/d/split
+    if d=='mind':
+        for q,u,t,h,a in tsv(base/'behaviors.tsv',5):
+            pairs=[v.rsplit('-',1) for v in a.split()]; ck(all(len(z)==2 and z[1] in ('0','1') for z in pairs),'labels')
+            yield int(key(q)),key(u),datetime.strptime(t,'%m/%d/%Y %I:%M:%S %p'),tuple(h.split()),tuple(key(z[0]) for z in pairs),tuple(z[0] for z in pairs if z[1]=='1')
+    else:
+        hist={}
+        for u,ids,ts in par(base/'history.parquet',['user_id','article_id_fixed','impression_time_fixed']):
+            u=key(u); ck(u not in hist and isinstance(ids,list) and isinstance(ts,list) and len(ids)==len(ts),'history schema')
+            hist[u]=(tuple(map(key,ids)),max(map(stamp,ts),default=None))
+        for q,u,t,a,y in par(base/'behaviors.parquet',['impression_id','user_id','impression_time','article_ids_inview','article_ids_clicked']):
+            u=key(u); t=stamp(t); ck(u in hist,'missing history'); h,last=hist[u]; ck(last is None or last<t,'future history')
+            ck(isinstance(a,list) and isinstance(y,list),'EB null lists')
+            yield int(key(q)),u,t,h,tuple(map(key,a)),tuple(map(key,y))
+
+def norm(d,split,source,stats):
+    pair={}
+    for q,u,t,h,a,y in source:
+        stats['raw']+=1; ck(set(y)<=set(a),'click outside candidates')
+        if d=='eb' and len(set(y))!=len(y):
+            stats['repeated_click_impressions']+=1; stats['extra_click_entries']+=len(y)-len(set(y)); y=tuple(dict.fromkeys(y))
+        if (d,split)==('mind','train') and q in (KEEP_EVENT,DROP_EVENT):
+            ck(q not in pair and len(a)==len(set(a))==3 and len(y)==1,'MIND pair shape')
+            pair[q]=(u,t,h,tuple(sorted(a)),tuple(sorted(y)))
+            if q==DROP_EVENT: stats['same_event_reordered']+=1; continue
+        if len(set(a))!=len(a): stats['duplicate_candidates']+=1; continue
+        ck(len(set(y))==len(y),'repeated label')
+        if not y or len(y)==len(a): stats['one_class']+=1; continue
+        yield q,u,t,h,tuple(sorted(a)),frozenset(y)
+    if (d,split)==('mind','train'): ck(len(pair)==2 and pair[KEEP_EVENT]==pair[DROP_EVENT],'MIND pair mismatch')
+def usable(d,split): return norm(d,split,raw(d,split),Counter())
+
+def audit_split(d,split,news,seen):
+    ids=set(); users=set(); sizes=[]; clicks=[]; histories=[]; st=Counter(); lo=hi=None
+    for q,u,t,h,a,y in norm(d,split,raw(d,split),st):
+        ck(q not in ids and q>=0,'duplicate impression ID'); ids.add(q)
+        ck(all(i in news for i in a) and all(i in news for i in h),'catalog gap')
+        sig=dig([u,t.isoformat(),a,sorted(y)]); ck(sig not in seen,'unexpected duplicate event'); seen.add(sig)
+        lo=t if lo is None else min(lo,t); hi=t if hi is None else max(hi,t)
+        users.add(u); sizes.append(len(a)); clicks.append(len(y)); histories.append(len(h))
+    ck([st['raw'],len(ids),sum(sizes),sum(clicks),st['repeated_click_impressions']]==COUNTS[d+'/'+split],'snapshot totals: '+d+'/'+split)
+    ck(st['extra_click_entries']==st['repeated_click_impressions'] and st['raw']==len(ids)+st['same_event_reordered'],'exclusion mismatch')
+    info=dict(dataset=d,split=split,raw=st['raw'],eligible=len(ids),excluded=st['raw']-len(ids),users=len(users),candidates=sum(sizes),clicks=sum(clicks),median_candidates=float(np.median(sizes)),median_history=float(np.median(histories)),multi_click=float(np.mean(np.array(clicks)>1)),start=lo.isoformat(),end=hi.isoformat(),repeated_click_impressions=st['repeated_click_impressions'],extra_click_entries=st['extra_click_entries'],same_event_reordered=st['same_event_reordered'])
+    if st['same_event_reordered']: ids.add(DROP_EVENT)
+    print(info); return info,ids,lo,hi
+def audit(files):
+    rep=dict(config=CFG,files=files,splits=[],overlap={})
+    for d,ev in SETS.items():
+        seen=set(); a=catalog(d,'train'); b=catalog(d,ev) if d=='mind' else a
+        ck(all(a[i]==b[i] for i in a.keys() & b.keys()),'catalog conflict')
+        r,x,_,end=audit_split(d,'train',a,seen); v,z,start,_=audit_split(d,ev,b,seen)
+        ck(end<start and len(x & z)==(73152 if d=='mind' else 0),'time or ID overlap mismatch')
+        rep['splits'] += [r,v]; rep['overlap'][d]=len(x & z); del seen,a,b,x,z
+    ck(files=={k:filehash(D/k) for k in FILES},'files changed'); put(ROOT/'audit.json',rep); print('APPROVED_AUDIT =',repr(dig(rep)))
+
+def table(rows,news,ev=False):
+    rows=sorted(rows,key=lambda a:a[0]); q=np.array([r[0] for r in rows],dtype=np.int64); ck(len(q) and np.all(np.diff(q)>0),'q order')
+    user=np.array([r[1] for r in rows],dtype=str); day=np.array([r[2].date().isoformat() for r in rows]); size=np.array([len(r[4]) for r in rows],dtype=np.int64)
+    ptr=np.r_[0,size.cumsum()]; X=np.empty((int(ptr[-1]),5),np.float32); y=np.empty(len(X),np.int32); tie=np.empty(len(X),np.int32) if ev else None; identity=hashlib.sha256()
+    @lru_cache(maxsize=200000)
+    def tok(i): return frozenset(re.findall(r'[^\W_]+',news[i][1].casefold()))
+    for j,(qid,u,t,h,items,pos) in enumerate(rows):
+        identity.update(js([qid,u,t.isoformat(),items,sorted(pos)]).encode()); cat=Counter(news[i][0] for i in h); words=set()
+        for i in h: words.update(tok(i))
+        start=int(ptr[j])
+        if ev:
+            order=sorted(range(len(items)),key=lambda k:(dig([str(qid),items[k]]),items[k])); tie[start+np.asarray(order)]=np.arange(len(items))
+        for k,i in enumerate(items,start):
+            c,title=news[i]; tokens=tok(i); inter=len(words.intersection(tokens))
+            X[k]=(len(title),len(title.split()),len(h),cat[c]/max(1,len(h)),inter/max(1,len(words)+len(tokens)-inter)); y[k]=int(i in pos)
+    tok.cache_clear(); clicks=np.add.reduceat(y,ptr[:-1]); ck(np.isfinite(X).all() and np.all((clicks>0)&(clicks<size)),'matrix')
+    sig=dig([identity.hexdigest(),ah(X),ah(y),ah(tie) if ev else None])
+    return dict(q=q,u=user,day=day,size=size,ptr=ptr,X=X,y=y,tie=tie,clicks=clicks,sig=sig)
+def budgets(t):
+    days=[np.flatnonzero(t['day']==a) for a in np.unique(t['day'])]
+    for s in SEEDS:
+        rng=np.random.default_rng(s); perm=[rng.permutation(a) for a in days]; prev=np.array([],dtype=int)
+        for p in PCTS[:-1]:
+            idx=np.sort(np.concatenate([a[:(len(a)*p+50)//100] for a in perm])); ck(len(idx)>0 and np.isin(prev,idx).all(),'nested budgets'); prev=idx; yield p,s,idx
+    yield 100,None,np.arange(len(t['q']))
+def select(t,idx):
+    ck(len(idx)>0 and np.all(np.diff(idx)>0),'invalid groups'); pick=np.zeros(len(t['q']),bool); pick[idx]=True; mask=np.repeat(pick,t['size'])
+    g=t['size'][idx]; y=t['y'][mask]; X=t['X'][mask]
+    ck(len(y)==int(g.sum()) and np.array_equal(np.add.reduceat(y,np.r_[0,g.cumsum()[:-1]]),t['clicks'][idx]),'broken groups'); return X,y,g
+def objective(actual,l,r):
+    if l=='xgb': ck(actual['learner']['objective']['name']==PARAM[l][r]['objective'],'XGB loss mismatch')
+    else:
+        loss=actual['loss_function']; ck((r=='cls' and loss=='Logloss') or (r=='rank' and loss.startswith('YetiRank:') and 'mode=NDCG' in loss),'Cat loss mismatch: '+loss)
+def predict(train,v,l,f,r):
+    X,y,g=train; width={'F0':4,'F1':5}[f]; A=np.ascontiguousarray(X[:,:width]); E=np.ascontiguousarray(v['X'][:,:width]); params=PARAM[l][r]; rank=r=='rank'
+    if l=='xgb':
+        m=(XGBRanker if rank else XGBClassifier)(**params)
+        if rank: m.fit(A,y,group=g)
+        else: m.fit(A,y)
+        actual=json.loads(m.get_booster().save_config())
+    else:
+        m=(CatBoostRanker if rank else CatBoostClassifier)(**params)
+        if rank: m.fit(A,y,group_id=np.repeat(np.arange(len(g),dtype=np.int64),g))
+        else: m.fit(A,y)
+        actual=m.get_all_params()
+    objective(actual,l,r)
+    if not rank: ck(list(m.classes_)==[0,1],'class order')
+    z=np.asarray(m.predict(E) if rank else m.predict_proba(E)[:,1],dtype=np.float64)
+    ck(z.shape==(len(E),) and np.isfinite(z).all(),'invalid predictions'); return z,actual
+
+def load_job(folder,k,token,full=True,info=None):
+    n=name(k); p=folder/(n+'.npy'); rec=get(folder/(n+'.json')); l,f,r=k[3:]
+    ck(rec['key']==list(k) and rec['audit']==token and rec['config']==CFG and rec['params']==PARAM[l][r] and rec['status']=='complete','stale job '+n)
+    if info is not None: ck(rec['info']==info,'matrix mismatch '+n)
+    objective(rec['actual'],l,r); ck(p.stat().st_size==rec['bytes'],'size mismatch '+n)
+    z=None
+    if full:
+        b=p.read_bytes(); ck(sha(b)==rec['sha256'],'SHA mismatch '+n); z=np.load(io.BytesIO(b),allow_pickle=False)
+        ck(z.dtype==np.float64 and z.shape==(rec['info']['eval_rows'],) and np.isfinite(z).all(),'bad scores '+n)
+    return rec,z
+
+def commit(folder,k,token,info,train,v):
+    n=name(k); p=folder/(n+'.npy'); m=folder/(n+'.json'); l,f,r=k[3:]
+    ck(not m.exists(),'job already committed '+n)
+    if p.exists():
+        lost=folder/'quarantine'; lost.mkdir(exist_ok=True); p.rename(lost/(n+'-'+uuid.uuid4().hex+'.npy')); print('Uncommitted NPY isolated:',n)
+    with measure() as stats: z,actual=predict(train,v,l,f,r)
+    b=npbytes(z); h=publish(p,b); del b,z
+    rec=dict(key=list(k),audit=token,config=CFG,info=info,params=PARAM[l][r],actual=actual,status='complete',sha256=h,bytes=p.stat().st_size,host=host(),**stats)
+    put(m,rec); return load_job(folder,k,token,True,info)[0]
+
+def scan(full):
+    done={}
+    if not JOB.exists(): return done
+    for m in sorted(JOB.glob('*.json')):
+        ck(m.stem in KEYS,'unknown job: '+m.name); k=KEYS[m.stem]; rec,_=load_job(JOB,k,APPROVED_AUDIT,full)
+        ck(rec['info']['eval_rows']==COUNTS[k[0]+'/'+SETS[k[0]]][2],'eval size mismatch'); done[k]=rec
+        if len(done)%50==0: print('Checked',len(done),flush=True)
+    orphan=[p.name for p in JOB.glob('*.npy') if not p.with_suffix('.json').exists()]
+    print('Committed:',len(done),'/336; remaining:',336-len(done),'uncommitted:',orphan,'full hashes:',full,flush=True)
+    return done
+
+def matrices(d):
+    mats=[]
+    for split in ('train',SETS[d]):
+        m=table(usable(d,split),catalog(d,split),split!='train'); expected=COUNTS[d+'/'+split]
+        ck([len(m['q']),len(m['y']),int(m['y'].sum())]==expected[1:4],'matrix totals'); mats.append(m)
+    return mats
+
+def info_for(t,v,idx):
+    return dict(source=t['sig'],ids=ah(t['q'][idx]),groups=len(idx),candidates=int(t['size'][idx].sum()),clicks=int(t['clicks'][idx].sum()),users=int(len(np.unique(t['u'][idx]))),fraction=len(idx)/len(t['q']),eval_signature=v['sig'],eval_rows=len(v['y']))
+
+def run_grid():
+    done=scan(CHECK_EVERY_HASH_ON_RESUME); new=0
+    for d in SETS:
+        if all(k in done for k in PLAN if k[0]==d): continue
+        print('Preparing',d,flush=True); t,v=matrices(d)
+        for p,s,idx in budgets(t):
+            info=info_for(t,v,idx); sp=ROOT/'samples'/f'{d}-{p}-{s}.npy'; publish(sp,npbytes(t['q'][idx])); put(sp.with_suffix('.json'),info); tr=None
+            for l,f,r in VAR:
+                k=d,p,s,l,f,r
+                if k in done:
+                    ck(done[k]['info']==info,'changed matrix '+name(k)); continue
+                if (MAX_NEW and new>=MAX_NEW) or time.monotonic()-START>=STOP_AFTER_HOURS*3600:
+                    print('Paused safely. Run again with MODE=run.',len(done),'/336'); return
+                if tr is None: tr=select(t,idx)
+                print('START',name(k),flush=True); done[k]=commit(JOB,k,APPROVED_AUDIT,info,tr,v); new+=1
+                print('COMMIT',len(done),'/336',name(k),done[k]['sha256'],flush=True)
+                if MAX_NEW and new>=MAX_NEW and len(done)<336:
+                    print('Batch limit reached. Resume with MODE=run.'); return
+            del tr; gc.collect()
+        del t,v; gc.collect()
+    ck(set(done)==set(PLAN),'incomplete'); print('336 jobs recorded. Next: verify')
+
+W=np.r_[0.,np.cumsum(1/np.log2(np.arange(2,7)))]
+def metric(v,z):
+    ck(v['tie'] is not None and z.shape==v['y'].shape and np.isfinite(z).all(),'metric inputs')
+    start=v['ptr'][:-1]; group=np.repeat(np.arange(len(start)),v['size']); order=np.lexsort((v['tie'],-z,group))
+    pos=np.arange(len(order))-start[group]; gain=np.where(pos<5,v['y'][order]/np.log2(pos+2),0.)
+    return np.add.reduceat(gain,start)/W[np.minimum(5,v['clicks'])]
+def random_base(v):
+    n=v['size']; r=v['clicks']; return r/n*W[np.minimum(n,5)]/W[np.minimum(r,5)]
+def bootstrap(u,c,reps=10000):
+    users,ix=np.unique(u,return_inverse=True); ix=ix.ravel(); n=len(users); sums=np.bincount(ix,weights=c); counts=np.bincount(ix); rng=np.random.default_rng(20261211); values=np.empty(reps)
+    for i in range(reps):
+        a=rng.integers(0,n,size=n); values[i]=sums[a].sum()/counts[a].sum()
+    lo,hi=np.quantile(values,[.025,.975],method='linear'); return dict(C=float(c.mean()),lower=float(lo),upper=float(hi),reject=bool(lo>0 or hi<0),users=n,reps=reps,seed=20261211,conditional_on_fixed_models=True)
+
+def synthetic(restore):
+    news={'a':('1','News one'),'b':('2','Today'),'c':('2','News two')}; a=('a','b','c'); t0=datetime(2019,11,10)
+    pair=[(KEEP_EVENT,'u',t0,('a',),a,('a',)),(DROP_EVENT,'u',t0,('a',),a[::-1],('a',))]
+    for rows in (pair,pair[::-1]): ck([x[0] for x in norm('mind','train',rows,Counter())]==[KEEP_EVENT],'pair')
+    ck(next(norm('eb','train',[(1,'u',t0,(),a,('a','a','c'))],Counter()))[-1]=={'a','c'},'clicks')
+    ck(not list(norm('eb','train',[(1,'u',t0,(),('a','a','c'),('a',))],Counter())),'duplicate candidates')
+    for source in ([pair[0],(DROP_EVENT,'u',t0,(),a,('a',))],[(1,'u',t0,(),a,('x',))]):
+        try: list(norm('mind','train',source,Counter()))
+        except ValueError: pass
+        else: raise ValueError('negative test failed')
+    rows=[(i,str(i%7),datetime(2020,1,1+i//40),('a',) if i%2 else (),a,frozenset(['abc'[i%3]])) for i in range(80)]
+    v=table(rows,news,True); ck(len(list(budgets(v)))==21 and np.isclose(v['X'][5,4],1/3),'budgets or Jaccard')
+    ck(np.allclose(metric(v,v['y'].astype(float)),1),'ideal order')
+    vals=[metric(v,np.tile(np.array(x,dtype=float),80)) for x in permutations(range(3))]; ck(np.allclose(np.mean(vals,axis=0),random_base(v)),'random baseline')
+    ck(bootstrap(v['u'],np.zeros(80),25)['upper']==0,'bootstrap null')
+    multi=table([(100,'u',t0,(),a,frozenset(['a','c']))],news,True); ck(np.isclose(metric(multi,np.array([3.,2.,1.]))[0],1.5/W[2]),'multi-click')
+    idx=np.arange(60); tr=select(v,idx); info=info_for(v,v,idx); folder=ROOT/'smoke'; k=PLAN[0]; mark=folder/'test.json'
+    if not restore:
+        for l,f,r in VAR:
+            z,_=predict(tr,v,l,f,r); m=metric(v,z); ck(np.all((m>=0)&(m<=1+1e-12)),'NDCG range')
+        if not (folder/(name(k)+'.json')).exists(): commit(folder,k,'synthetic',info,tr,v)
+        rec,_=load_job(folder,k,'synthetic',True,info); put(mark,dict(config=CFG,sha=rec['sha256'])); print('TEST OK. Reconnect in a new VM, then restore.')
+    else:
+        rec,_=load_job(folder,k,'synthetic',True,info); ck(get(mark)==dict(config=CFG,sha=rec['sha256']),'smoke mismatch')
+        put(folder/'restore.json',get(mark)); print('RESTORE OK, no fit:',rec['sha256'])
+
+def diagnostic(mode):
+    rec=[]; prep={}; path=ROOT/(mode+'.json')
+    if path.exists():
+        old=get(path); ck(old['audit']==APPROVED_AUDIT and old['config']==CFG,'diagnostic mismatch'); print('Existing diagnostic',path,len(old['records'])); return
+    for d in SETS:
+        with measure() as stats:
+            news=catalog(d,'train')
+            if mode=='pilot':
+                rows=sorted(islice(usable(d,'train'),2000),key=lambda x:(x[2],x[0])); t=table(rows[:1600],news); v=table(rows[1600:],news); samples={0:np.arange(1600)}
+            else:
+                t=table(usable(d,'train'),news); samples={p:idx for p,s,idx in budgets(t) if s==42 and p in (10,25)}
+                pool=np.setdiff1d(np.arange(len(t['q'])),samples[25]); hold=np.sort(np.random.default_rng(20261214).choice(pool,4000,replace=False)); v={'X':select(t,hold)[0]}
+        prep[d]=stats
+        for p,idx in samples.items():
+            tr=select(t,idx)
+            for l,f,r in (VAR if p!=25 else [('cat','F1','rank')]):
+                with measure() as stat: z,_=predict(tr,v,l,f,r)
+                item=dict(dataset=d,pct=p if p else None,library=l,features=f,role=r,train_rows=len(tr[1]),predict_rows=len(z),**stat); rec.append(item); print(item,flush=True)
+            del tr
+        del news,t,v; gc.collect()
+    ck(len(rec)==(16 if mode=='pilot' else 18),'diagnostic incomplete')
+    put(path,dict(audit=APPROVED_AUDIT,config=CFG,host=host(),prep=prep,records=rec)); print('Saved',path)
+
+def summarize(d,l,f,v,per,result):
+    tag=dict(dataset=d,library=l,features=f); avg={}; gaps={}; ds={}; rnd=random_base(v).mean()
+    for p in PCTS:
+        seeds=SEEDS if p!=100 else (None,)
+        for r in ('cls','rank'): avg[r,p]=np.mean([per[r,p,s] for s in seeds],axis=0)
+        for s in seeds: ds[p,s]=per['rank',p,s]-per['cls',p,s]
+        gaps[p]=np.mean([ds[p,s] for s in seeds],axis=0)
+        result['curves'].append(dict(tag,budget=p,repeats=len(seeds),cls=avg['cls',p].mean(),rank=avg['rank',p].mean(),gap=gaps[p].mean(),positive_repeats=sum(int(ds[p,s].mean()>0) for s in seeds),random_ndcg=rnd))
+    c=gaps[100]-gaps[10]; C=c.mean(); cs=np.array([(gaps[100]-ds[10,s]).mean() for s in SEEDS])
+    for s,z in zip(SEEDS,cs): result['seed_contrasts'].append(dict(tag,seed=s,C_s=z))
+    gr=(avg['rank',100]-avg['rank',10]).mean(); gl=(avg['cls',100]-avg['cls',10]).mean()
+    ck(np.allclose([cs.mean(),gr-gl,gaps[100].mean()-gaps[10].mean()],C,atol=1e-12,rtol=0),'contrast identity')
+    line=np.array([gaps[p].mean() for p in PCTS]); steps=np.diff(line); primary=(d,l,f)==('mind','xgb','F0')
+    result['contrasts'].append(dict(tag,primary=primary,gap10=line[0],gap100=line[-1],C=C,min_seed=cs.min(),max_seed=cs.max(),positive=(cs>0).sum(),negative=(cs<0).sum(),zero=(cs==0).sum(),G_rank=gr,G_cls=gl,rank_leads_all=bool(np.all(line>0)),leader_change=bool(line.min()<0<line.max()),turn=bool(steps.min()<0<steps.max()),**{f'step{i+1}':x for i,x in enumerate(steps)}))
+    if primary: result['interval']=bootstrap(v['u'],c)
+    for axis,mask in [('single_click',v['clicks']==1),('empty_history',v['X'][v['ptr'][:-1],2]==0),('at_most_5',v['size']<=5)]:
+        total=0.
+        for flag,keep in [(True,mask),(False,~mask)]:
+            n=int(keep.sum()); total+=c[keep].sum()
+            for p in (10,100):
+                z=gaps[p][keep]; result['diagnostics'].append(dict(tag,axis=axis,flag=flag,n=n,budget=p,gap=z.mean() if n else np.nan,C=c[keep].mean() if n else np.nan,wins=(z>0).mean() if n else np.nan,ties=(z==0).mean() if n else np.nan,losses=(z<0).mean() if n else np.nan))
+        ck(abs(total/len(c)-C)<1e-12,'slice identity')
+
+def export(result,report,manifest_hash):
+    frames={k:pd.DataFrame(result[k]) for k in ('curves','contrasts','seed_contrasts','diagnostics')}; cv=frames['curves']; ct=frames['contrasts']
+    ck(len(cv)==40 and len(frames['seed_contrasts'])==40 and len(ct)==8 and ct.primary.sum()==1,'analysis totals')
+    ck(not cv.duplicated(['dataset','library','features','budget']).any(),'duplicate curve')
+    cmp=[]
+    for dim,levels in [('library',LIB),('features',FEAT),('dataset',tuple(SETS))]:
+        other=[x for x in ['dataset','library','features'] if x!=dim]
+        for pair,sub in ct.groupby(other):
+            x,y=sub.set_index(dim).loc[list(levels),'C'].to_numpy()
+            cmp.append(dict(zip(other,pair),axis=dim,left=levels[0],right=levels[1],C_left=x,C_right=y,difference=y-x if dim!='dataset' else np.nan,sign_agreement='undefined' if x==0 or y==0 else str(bool(np.sign(x)==np.sign(y)))))
+    fx=cv.pivot(index=['dataset','library','budget'],columns='features',values=['cls','rank','gap']); diff=fx.xs('F1',axis=1,level=1)-fx.xs('F0',axis=1,level=1)
+    frames.update(split_summary=pd.DataFrame(report['splits']),comparisons=pd.DataFrame(cmp),feature_changes=diff.reset_index())
+    out=ROOT/'analysis'/str(time.time_ns()); hashes={}
+    for k,frame in frames.items(): hashes[k+'.csv']=publish(out/(k+'.csv'),frame.to_csv(index=False,na_rep='NA').encode())
+    hashes['primary_bootstrap.json']=publish(out/'primary_bootstrap.json',js(result['interval']).encode())
+    fig,ax=plt.subplots(2,2,figsize=(9,6),sharex=True,sharey=True,constrained_layout=True)
+    for i,d in enumerate(SETS):
+        for j,l in enumerate(LIB):
+            panel=ax[i,j]; panel.axhline(0,color='gray',lw=.8); panel.set_title(d+' / '+l)
+            for f,style in zip(FEAT,['o-','s--']):
+                sub=cv[(cv.dataset==d)&(cv.library==l)&(cv.features==f)].sort_values('budget'); panel.plot(sub.budget,sub.gap,style,label=f)
+            panel.set_xticks(PCTS); panel.legend()
+    fig.supxlabel('Training impressions (%)'); fig.supylabel('NDCG@5: ranker minus classifier'); buf=io.BytesIO(); fig.savefig(buf,format='pdf'); plt.close(fig)
+    hashes['figure1.pdf']=publish(out/'figure1.pdf',buf.getvalue()); put(out/'COMPLETE.json',dict(manifest=manifest_hash,files=hashes,audit=APPROVED_AUDIT)); print('Analysis saved:',out)
+
+def finish(report):
+    found=scan(MODE=='verify'); ck(set(found)==set(PLAN),'need all 336 committed jobs')
+    listing=''.join(js(found[k])+chr(10) for k in PLAN).encode(); fingerprint=sha(listing)
+    mark=dict(config=CFG,audit=APPROVED_AUDIT,manifest=fingerprint,jobs=336)
+    if MODE=='verify':
+        publish(ROOT/'run_manifest.jsonl',listing); put(ROOT/'verified.json',mark); print('VERIFIED',fingerprint); return
+    ck(get(ROOT/'verified.json')==mark and filehash(ROOT/'run_manifest.jsonl')==fingerprint,'verify first')
+    res={k:[] for k in ('curves','seed_contrasts','contrasts','diagnostics')}
+    for d in SETS:
+        t,v=matrices(d); infos={}
+        for p,s,idx in budgets(t):
+            sp=ROOT/'samples'/f'{d}-{p}-{s}.npy'; inf=info_for(t,v,idx); ck(get(sp.with_suffix('.json'))==inf and filehash(sp)==sha(npbytes(t['q'][idx])),'sample manifest mismatch'); infos[p,s]=inf
+        del t
+        for l,f in product(LIB,FEAT):
+            per={}
+            for p,s in B:
+                for r in ('rank','cls'):
+                    k=d,p,s,l,f,r; rec,z=load_job(JOB,k,APPROVED_AUDIT,True,infos[p,s]); ck(rec==found[k],'job changed during analysis'); per[r,p,s]=metric(v,z)
+            summarize(d,l,f,v,per,res); del per; print('Analyzed',d,l,f,flush=True)
+        del v; gc.collect()
+    export(res,report,fingerprint)
+
+def main():
+    if MODE=='plan': print('No Drive access. Next: test.'); return
+    connect(); protocol=ROOT/'protocol.json'
+    if MODE=='test': put(protocol,CONFIG)
+    ck(get(protocol)==CONFIG,'Configuration mismatch: restore original code and packages. Current: '+str(ENV))
+    if MODE in ('test','restore'): synthetic(MODE=='restore'); return
+    ck(get(ROOT/'smoke'/'restore.json')==get(ROOT/'smoke'/'test.json'),'restore required')
+    if MODE=='audit': audit(stage()); return
+    report=get(ROOT/'audit.json'); ck(report['config']==CFG and dig(report)==APPROVED_AUDIT,'approve v3 audit')
+    if MODE=='status': scan(False); return
+    if MODE!='verify': ck(stage()==report['files'],'inputs changed')
+    if MODE in ('pilot','scale'): diagnostic(MODE); return
+    for label,count in [('pilot',16),('scale',18)]:
+        doc=get(ROOT/(label+'.json')); ck(doc['audit']==APPROVED_AUDIT and doc['config']==CFG and len(doc['records'])==count,'invalid '+label)
+    if MODE=='run':
+        ck(APPROVED_RESOURCES is True,'manual approval required'); run_grid()
+    else: finish(report)
+
+import inspect, ast
+# AST excludes Colab filenames, line numbers and cell execution counters.
+FUNCS=[ck,js,sha,dig,filehash,ah,host,name,connect,publish,put,get,npbytes,stage,measure,tsv,par,key,stamp,catalog,raw,norm,usable,audit_split,audit,table,budgets,select,objective,predict,load_job,commit,scan,matrices,info_for,run_grid,metric,random_base,bootstrap,synthetic,diagnostic,summarize,export,finish,main]
+def source_digest():
+    import textwrap
+    return dig([ast.dump(ast.parse(textwrap.dedent(inspect.getsource(inspect.unwrap(fn))))) for fn in FUNCS])
+CONFIG=dict(code='news-ranking-v3',source=source_digest(),env=ENV,params=PARAM,grid=dig(PLAN),counts=COUNTS,mind=MIND,files=FILES,weights=W.tolist(),bootstrap=[10000,20261211])
+CFG=dig(CONFIG); print('Protocol SHA:',CFG)

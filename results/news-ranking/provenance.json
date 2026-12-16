@@ -1,0 +1,62 @@
+{
+  "base_commit": "714ac2c947d9de49cdb72e46530977114787885e",
+  "code": "news-ranking-v3",
+  "host": {
+    "cpu": 14,
+    "platform": "macOS-15.8.3-arm64-arm-64bit-Mach-O",
+    "python": "3.13.11 (main, Dec  9 2025, 20:26:22) [Clang 21.1.4 ]",
+    "ram": 51539607552
+  },
+  "original_files_sha256": {
+    "comparison.json": "a6e33312f57ed4a5bd67d9d75e0d442088413a26c9da79b440e960deb34ad163",
+    "diagnose.py": "824e18d2a9460e642c9f85c425e5341f19d63e17ae99bbd0a246c1b7a806d290",
+    "eb.py": "cc6a9be1c932c1d6fbbd039aae81cde5bdf8a81afb3b745b031f73e1c80fce00",
+    "experiment/analysis/1797374040141086000/COMPLETE.json": "6bbcdd85bc3744dabed591286ef06c17f6f0d9aa1ede4adc0fb81c828e8b4e9b",
+    "experiment/analysis/1797374040141086000/comparisons.csv": "e09da5d7db35c421b07a3e25b170ef19d318a063d593823b96cd29ce326a37f7",
+    "experiment/analysis/1797374040141086000/contrasts.csv": "dafec10db1a191a475bead5a745cc1e5563fe57530cae7234984311223d21499",
+    "experiment/analysis/1797374040141086000/curves.csv": "fa2bc9bdb01186e99ab2f238bc019fed5e7d82705a4ab955c14e48d7f33d3d56",
+    "experiment/analysis/1797374040141086000/diagnostics.csv": "1434e2a43ddb8725b85ff77f4b0f2448a22c9eb6bdb00f2d8a8e9d0aa5062a01",
+    "experiment/analysis/1797374040141086000/feature_changes.csv": "176754d2310a91c61c9c590fec3025dd674c813d6f0c27c8ea3768af142b892a",
+    "experiment/analysis/1797374040141086000/figure1.pdf": "23b64421def51f63631962e5efc5f7745a57a8ee1b9ff683a7c2a7a114f4e7af",
+    "experiment/analysis/1797374040141086000/primary_bootstrap.json": "477f44bb017ec852cab55c5dff9acfa52ebba2224f91e607a7df9522267c1dbb",
+    "experiment/analysis/1797374040141086000/seed_contrasts.csv": "bdb4e9e0e9a2a71cb8045ed32c7be4d6f37602475cd11b883fb5a9060187f07c",
+    "experiment/analysis/1797374040141086000/split_summary.csv": "3b68ab1c5291a16688489a92451e45ded002c699ae7b4606ec78fd069b561e53",
+    "experiment/audit.json": "8a8217ff16605806fa434d40f26cb7555e6e9cf40269ecc475b03ccf077d59f4",
+    "experiment/protocol.json": "98951316e81889cddabee6dd15581949a0874078ebc8ec0e90b2a6cacde1e52d",
+    "experiment/run_manifest.jsonl": "6e0b85ffebe20272ca2437c91e37686382758be8b9a413d4a131e5fdd98ee1c9",
+    "experiment/verified.json": "f819a2645a535b236228299c4e09e1e2b51505e643d13de7d1adac4e79607eb3",
+    "grid.log": "d3d749ad536dcf7c7d1117691f150150ef4614f1e284054890de71f9075ea9cd",
+    "local.py": "60ad447c7e193a5b855c8a2e5419d288761ac5b4e16b0eb89c864761c80b1377",
+    "mac_grid.py": "7adb451e9a6a8e9140d38dae08229f8d5c425a53189d1d7096ee1e587ff416d4",
+    "start.sh": "303a5b3f3f25eae932ccec935425aa907929485fdbf9cd8df843a07007c5c79b",
+    "v3.py": "e7b8c13e4d1109b8d8098e0011da01ec020a38e0f1191577d05314103d4e9c23"
+  },
+  "origins": {
+    "*.csv and primary_bootstrap.json": "byte copies from analysis/1797374040141086000",
+    "SHA256SUMS": "published files only",
+    "audit.summary.json": "audit.json payload: splits and overlap only",
+    "config.json": "Protocol with a renamed code field and execution notes. sha256_payload covers the original run. public_payload_sha256 covers the renamed protocol and corresponding audit.",
+    "figure1.pdf": "Original Matplotlib export, matched to COMPLETE.json",
+    "manifest.public.json": "run_manifest.jsonl projected onto design fields; params_ref indexes config.json protocol.params",
+    "platform comparison": "saved predictions and original comparison.json; see docs/platform-check.md",
+    "requirements-mac.lock": "Pinned versions from the Mac uv environment at review time",
+    "src/compare_saved.py": "Review script for the five shared jobs, no fitting",
+    "src/independent.py": "Review script based on the separate per-impression NDCG calculation",
+    "src/mac_grid.py": "Adaptation of mac_grid.py, local.py and eb.py with portable paths; see environment.md",
+    "src/v3.py.in": "Mac engine with renamed project and protocol, and two event numbers replaced by placeholders",
+    "verification.txt": "Selected lines from offline tests, no-fit replay, independent primary recalculation and saved cross-platform comparisons"
+  },
+  "platform_note": "All 336 fits ran on macOS, two spawned processes, with no Colab scores. Prior Colab diagnostics and protocol were prerequisites. The publication commit postdates execution.",
+  "protocol": "../../experiments/news-ranking/config.json",
+  "public_manifest_sha256": "16e859fc82c6a324763fd60642abf4999f96ceb76bb0ee2c445487e4beca33c0",
+  "public_template_sha256": "e32ecf49f6a4f247bd668c8ecb7559805f4156182045a8eb4cd6cfd89a9dc6f1",
+  "sha256_payload": {
+    "audit": "dac83c25bd57a57df0db7586318c559992c6843ee2e8044fd0caccbd15dad942",
+    "protocol": "087e5c434383f0f46a8b2354ddd008179c750409d4ff164dcc156543f772038c"
+  },
+  "public_payload_sha256": {
+    "protocol": "7de7981ae27864c7f4c7c7efb5c2ea678b3aec8c6aa97cdd422ff1be10477817",
+    "audit": "e7620fe928d6bed1b35fa78a21a3a84d59eae1854e17a20abf38f82bab1f29b2"
+  },
+  "public_engine_sha256": "bd270e6df28f1ed3d64a66f66c7ab09149ddb3396e383f022d3bd0030c17d88c"
+}

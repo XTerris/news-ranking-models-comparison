@@ -1,0 +1,177 @@
+{
+  "bootstrap": "paired user resampling with replacement, show-weighted, 0.025/0.975 linear quantiles",
+  "defaults": "All parameters omitted from protocol.params use the recorded library defaults.",
+  "explicit_parameters": "protocol.params",
+  "features": {
+    "F0": [
+      "title characters",
+      "title split() word count",
+      "history length",
+      "fraction of same-category history"
+    ],
+    "F1": "F0 plus Jaccard of title tokens and union of history title tokens",
+    "tokens": "Python re.findall(r'[^\\W_]+', title.casefold())"
+  },
+  "order": "Within dataset/split: numeric impression then lexicographic candidate string. Score descending, then SHA256 of compact ASCII JSON [str(impression), candidate], then candidate string.",
+  "protocol": {
+    "bootstrap": [
+      10000,
+      20261211
+    ],
+    "code": "news-ranking-v3",
+    "counts": {
+      "eb/train": [
+        232887,
+        232887,
+        2585747,
+        233763,
+        514
+      ],
+      "eb/validation": [
+        244647,
+        244647,
+        2928942,
+        245622,
+        667
+      ],
+      "mind/dev": [
+        73152,
+        73152,
+        2740998,
+        111383,
+        0
+      ],
+      "mind/train": [
+        156965,
+        156964,
+        5843441,
+        236343,
+        0
+      ]
+    },
+    "env": {
+      "catboost": "1.2.8",
+      "matplotlib": "3.10.0",
+      "numpy": "2.4.6",
+      "pandas": "2.2.3",
+      "psutil": "5.9.5",
+      "pyarrow": "23.0.1",
+      "python": "3.13",
+      "scikit-learn": "1.6.1",
+      "xgboost": "3.4.1"
+    },
+    "files": [
+      "mind/train/news.tsv",
+      "mind/train/behaviors.tsv",
+      "mind/dev/news.tsv",
+      "mind/dev/behaviors.tsv",
+      "eb/articles.parquet",
+      "eb/train/behaviors.parquet",
+      "eb/train/history.parquet",
+      "eb/validation/behaviors.parquet",
+      "eb/validation/history.parquet"
+    ],
+    "grid": "d5ee6e997fe22f11cb79ccd32080cd202c3f3006e7a1fc16f7ce7b27160fbed7",
+    "mind": {
+      "dev/behaviors.tsv": "b6c460e33b1a8693252ded6e626da7d3ccf78920eea2ec11889020bb7d8443ef",
+      "dev/news.tsv": "e5d144667558c449d16084fe6bfa01940c2f5d5785ea9f9110292bc3b94eb822",
+      "train/behaviors.tsv": "a424547c8fa17c9ea4879c2110221c2b2f2709f4f7615ede0b0d8e4765158658",
+      "train/news.tsv": "cd49d7da275e9c405f627d75a0de9d4ec6ad43ff8a8db5d23a447591676e09d6"
+    },
+    "params": {
+      "cat": {
+        "cls": {
+          "allow_writing_files": false,
+          "depth": 4,
+          "iterations": 200,
+          "learning_rate": 0.05,
+          "loss_function": "Logloss",
+          "random_seed": 42,
+          "task_type": "CPU",
+          "thread_count": 4,
+          "use_best_model": false,
+          "verbose": false
+        },
+        "rank": {
+          "allow_writing_files": false,
+          "depth": 4,
+          "iterations": 200,
+          "learning_rate": 0.05,
+          "loss_function": "YetiRank:mode=NDCG",
+          "random_seed": 42,
+          "task_type": "CPU",
+          "thread_count": 4,
+          "use_best_model": false,
+          "verbose": false
+        }
+      },
+      "xgb": {
+        "cls": {
+          "colsample_bytree": 1.0,
+          "device": "cpu",
+          "eval_metric": "logloss",
+          "learning_rate": 0.05,
+          "max_bin": 256,
+          "max_depth": 4,
+          "min_child_weight": 1.0,
+          "n_estimators": 200,
+          "n_jobs": 4,
+          "objective": "binary:logistic",
+          "random_state": 42,
+          "reg_alpha": 0.0,
+          "reg_lambda": 1.0,
+          "subsample": 1.0,
+          "tree_method": "hist"
+        },
+        "rank": {
+          "colsample_bytree": 1.0,
+          "device": "cpu",
+          "eval_metric": "ndcg@5",
+          "lambdarank_num_pair_per_sample": 4,
+          "lambdarank_pair_method": "mean",
+          "lambdarank_unbiased": false,
+          "learning_rate": 0.05,
+          "max_bin": 256,
+          "max_depth": 4,
+          "min_child_weight": 1.0,
+          "n_estimators": 200,
+          "n_jobs": 4,
+          "ndcg_exp_gain": true,
+          "objective": "rank:ndcg",
+          "random_state": 42,
+          "reg_alpha": 0.0,
+          "reg_lambda": 1.0,
+          "subsample": 1.0,
+          "tree_method": "hist"
+        }
+      }
+    },
+    "source": "e01ff8304855f7497cc69f34a9437d8a7d4849118a228895fe77eb63f04df1a9",
+    "weights": [
+      0.0,
+      1.0,
+      1.6309297535714575,
+      2.1309297535714578,
+      2.5616063116448506,
+      2.9484591188793923
+    ]
+  },
+  "sampling": {
+    "order": "numeric impression ID, then a permutation per sorted day, rounded daily prefixes; full train once",
+    "percent": [
+      10,
+      25,
+      50,
+      75,
+      100
+    ],
+    "seeds": [
+      42,
+      43,
+      44,
+      45,
+      46
+    ]
+  },
+  "workers": 2
+}

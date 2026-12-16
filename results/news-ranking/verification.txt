@@ -1,0 +1,47 @@
+Mac / 2026-12-16
+Selected log lines. Machine paths, warnings, IDs and individual scores omitted.
+
+Public tests (synthetic identifiers have a separate protocol hash)
+Ran 5 tests in 12.799s
+OK
+OK: 336 jobs, 168 pairs, 42 samples, 40 points, 8 contrasts, 40 seed contrasts
+TEST OK. Reconnect in a new VM, then restore.
+RESTORE OK, no fit: 9795a92690d868436e4ea509a03ac897dc5cbff3eb8b2b3bcc15e2006e9bb542
+
+Private snapshot: verify and analyze, no fit. Historical engine, isolated output.
+Protocol SHA: 087e5c434383f0f46a8b2354ddd008179c750409d4ff164dcc156543f772038c
+Committed: 336 /336; remaining: 0 uncommitted: [] full hashes: True
+VERIFIED 6e0b85ffebe20272ca2437c91e37686382758be8b9a413d4a131e5fdd98ee1c9
+Committed: 336 /336; remaining: 0 uncommitted: [] full hashes: False
+Analyzed mind xgb F0
+Analyzed mind xgb F1
+Analyzed mind cat F0
+Analyzed mind cat F1
+Analyzed eb xgb F0
+Analyzed eb xgb F1
+Analyzed eb cat F0
+Analyzed eb cat F1
+MATCH comparisons.csv
+MATCH contrasts.csv
+MATCH curves.csv
+MATCH diagnostics.csv
+MATCH feature_changes.csv
+MATCH primary_bootstrap.json
+MATCH seed_contrasts.csv
+MATCH split_summary.csv
+COMPLETE
+
+Independent check of the primary estimate, lower and upper limit (absolute tolerance 1e-12)
+recalculated [np.float64(0.0023475853997671006), np.float64(0.0012657606977612007), np.float64(0.003413789934110649)]
+
+Shared MIND inputs: split, reconstructed order SHA, canonical order SHA
+train 284d932a0b5ace2cc625b2b940249aa39ef95247dd6afaace72c630a9a73576f 284d932a0b5ace2cc625b2b940249aa39ef95247dd6afaace72c630a9a73576f
+dev 1372920329b245e20751c6dd9ce53ba6208490866e6633811d7b4c15ff6b312e 1372920329b245e20751c6dd9ce53ba6208490866e6633811d7b4c15ff6b312e
+
+Saved runs: key, rows, changed top-5 count, max absolute score difference, mean NDCG@5 difference (Mac minus Colab)
+mind_10_42_xgb_F0_cls 2740998 0 2.9802322387695312e-08 0.0
+mind_10_42_xgb_F0_rank 2740998 54689 0.8655116260051727 0.0029662896261855717
+mind_10_42_xgb_F1_rank 2740998 46819 0.42089009284973145 8.423315224798283e-05
+mind_10_42_cat_F0_cls 2740998 49551 0.03396486973740907 0.00040053670584411347
+mind_10_42_cat_F1_rank 2740998 0 1.6653345369377348e-15 0.0
+OK

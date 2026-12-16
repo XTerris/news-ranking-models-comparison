@@ -1,5 +1,23 @@
 # news-ranking-models-comparison
 
+## Эксперимент для статьи
+
+[Методика и команды проверки](experiments/news-ranking/README.md) ·
+[Агрегированные результаты](results/news-ranking/) ·
+[График](results/news-ranking/figure1.pdf) ·
+[Проверка различий между платформами](docs/platform-check.md)
+
+На Mac завершены 336 обучений на MIND-small и EB-NeRD Small.
+Для MIND-small / XGBoost / F0 преимущество ранжировщика по NDCG@5
+увеличилось на 0,002348 между 10% и 100% train. Парный 95% интервал
+по пользователям при фиксированных моделях — от 0,001266 до 0,003414.
+Проверить состав сетки и арифметику без данных можно из корня проекта
+командой `python3 experiments/news-ranking/src/check.py`.
+
+## Предыдущий пилот · mind_pilot
+
+Следующие разделы описывают ранний пилот и его отдельный протокол.
+
 Локальный CPU-пилот: `XGBClassifier(binary:logistic)` и `XGBRanker(rank:ndcg)`
 обучаются на одной выборке 10% целых показов из **MIND-small train** и оцениваются
 одним расчётом NDCG@5 на последнем дне того же train. Официальный dev не используется.

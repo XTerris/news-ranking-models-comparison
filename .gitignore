@@ -47,3 +47,4 @@ ndcg_per_impression.tsv.gz
 !.env.example
 !.env.template
 .DS_Store
+.venv-news-ranking/

@@ -1,0 +1,80 @@
+{
+  "overlap": {
+    "eb": 0,
+    "mind": 73152
+  },
+  "splits": [
+    {
+      "candidates": 5843441,
+      "clicks": 236343,
+      "dataset": "mind",
+      "eligible": 156964,
+      "end": "2019-11-14T23:59:13",
+      "excluded": 1,
+      "extra_click_entries": 0,
+      "median_candidates": 24.0,
+      "median_history": 19.0,
+      "multi_click": 0.2744387248031396,
+      "raw": 156965,
+      "repeated_click_impressions": 0,
+      "same_event_reordered": 1,
+      "split": "train",
+      "start": "2019-11-09T00:00:19",
+      "users": 50000
+    },
+    {
+      "candidates": 2740998,
+      "clicks": 111383,
+      "dataset": "mind",
+      "eligible": 73152,
+      "end": "2019-11-15T23:58:03",
+      "excluded": 0,
+      "extra_click_entries": 0,
+      "median_candidates": 23.0,
+      "median_history": 19.0,
+      "multi_click": 0.28823545494313213,
+      "raw": 73152,
+      "repeated_click_impressions": 0,
+      "same_event_reordered": 0,
+      "split": "dev",
+      "start": "2019-11-15T00:00:01",
+      "users": 50000
+    },
+    {
+      "candidates": 2585747,
+      "clicks": 233763,
+      "dataset": "eb",
+      "eligible": 232887,
+      "end": "2023-05-25T06:59:58",
+      "excluded": 0,
+      "extra_click_entries": 514,
+      "median_candidates": 8.0,
+      "median_history": 253.0,
+      "multi_click": 0.002808228883535792,
+      "raw": 232887,
+      "repeated_click_impressions": 514,
+      "same_event_reordered": 0,
+      "split": "train",
+      "start": "2023-05-18T07:00:01",
+      "users": 15143
+    },
+    {
+      "candidates": 2928942,
+      "clicks": 245622,
+      "dataset": "eb",
+      "eligible": 244647,
+      "end": "2023-06-01T06:59:59",
+      "excluded": 0,
+      "extra_click_entries": 667,
+      "median_candidates": 9.0,
+      "median_history": 216.0,
+      "multi_click": 0.0030574664721006186,
+      "raw": 244647,
+      "repeated_click_impressions": 667,
+      "same_event_reordered": 0,
+      "split": "validation",
+      "start": "2023-05-25T07:00:02",
+      "users": 15342
+    }
+  ]
+}
