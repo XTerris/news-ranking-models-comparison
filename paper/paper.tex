@@ -1,0 +1,292 @@
+% SmartIndustryCon 2027 | review draft | compile twice with pdfLaTeX.
+% No external figures or .bib file. Before submission: replace author block;
+% verify Mac configuration and figure coordinates against the original exports.
+% Local checks: latexmk -pdf main.tex ; texcount -sum main.tex ; pdfinfo main.pdf
+% v2: use main-v2.tex as the root document, or rename it to main.tex.
+% v3: select main-v3.tex as Main document. The review byline is intentional.
+% v4: select main-v4.tex as Main document. Standalone file, 20 references.
+% v5: select main-v5.tex as Main document. Replaced references 7--11 from the supplied CSV.
+% v6: select main-v6.tex as Main document. Environment and public artifacts: 798ee886cedbd495f223499b5ac3b8a7049ece4c.
+\documentclass[conference,a4paper]{IEEEtran}
+\renewcommand{\IEEEkeywordsname}{Keywords}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb,booktabs,graphicx,cite,url,tikz}
+\usepackage{microtype}
+\usepackage[hidelinks]{hyperref}
+\usetikzlibrary{plotmarks}
+\urlstyle{same}
+\definecolor{cls}{HTML}{00649B}
+\definecolor{rnk}{HTML}{B64311}
+\newcommand{\nd}{NDCG@5}
+\newcommand{\mind}{MIND-small}
+\newcommand{\eb}{EB-NeRD Small}
+\newcommand{\panelaxes}[1]{\node[font=\bfseries] at (180,-33) {#1};
+\foreach \x/\lab in {0/10,60/25,160/50,260/75,360/100}{\draw[gray!25] (\x,-10)--(\x,225);\node at (\x,242){\lab};}}
+\newcommand{\yticks}[1]{\foreach \y/\v in {#1}{\draw[gray!35](-6,\y)--(366,\y);\node[anchor=east] at (-9,\y){\v};}}
+% Coordinates reproduce the plotted geometry of fig1-learning-curves.svg.
+\newcommand{\curve}[6]{\draw[#1,line width=.8pt] plot[mark size=1.65pt] coordinates {(0,#2)(60,#3)(160,#4)(260,#5)(360,#6)};}
+\tikzset{cc/.style={color=cls,mark=*,mark options={solid}},rr/.style={color=rnk,mark=square*,mark options={solid,fill=white,draw=rnk}}}
+% Each row uses horizontal offsets from fig2-endpoint-contrasts.svg, 40 units per 0.001.
+% Arguments: y, corpus, library, feature set, mean x, five x/y offsets, printed mean.
+\newcommand{\crow}[7]{%
+\node[anchor=west] at (-368,#1){#2};
+\node[anchor=west] at (-244,#1){#3};
+\node at (-133,#1){#4};
+\foreach \u/\v in {#6}{\draw[black!75,fill=white,line width=.6pt] (\u,{#1+\v}) circle[radius=1.7pt];}
+\begin{scope}[shift={(#5,#1)}]\filldraw[fill=cls,draw=white,line width=.4pt] (0,-10)--(7,0)--(0,10)--(-7,0)--cycle;\end{scope}
+\node[anchor=east] at (560,#1){$+#7$};}
+% Adjust vertical coordinates only. These values do not scale text, markers, or widths.
+\newcommand{\learnstep}{-.0116cm}
+\newcommand{\contraststep}{-.0118cm}
+\begin{document}
+\title{Does Training Set Size Change the Gap Between Click Classification and Learning to Rank in News Recommendation?}
+% Replace these placeholders with the actual author details before submission.
+% \author{\IEEEauthorblockN{Author One \qquad Author Two}\IEEEauthorblockA{Department, University, City, Country\\Contact email}}
+\author{\IEEEauthorblockN{\textit{Draft for review}}}
+\maketitle
+%TC:ignore
+\begin{abstract}
+We studied how the performance gap between click classification and learning to rank changes as both methods receive more labeled news impressions. We trained paired XGBoost and CatBoost models on MIND-small and EB-NeRD Small with two feature sets at five nested budgets from 10\% to 100\%. Each pair used identical impressions, candidates, and features. We measured the gap as the ranker's normalized discounted cumulative gain at rank five (NDCG@5) minus the classifier's. In the prespecified comparison on MIND-small with XGBoost and baseline features, the ranker's advantage increased by 0.002348 NDCG@5 units (95\% user-cluster bootstrap confidence interval: 0.001266 to 0.003414). All seven descriptive comparisons also shifted in the ranker's favor. Yet the same method led at both endpoints in six configurations. In the other two, both with CatBoost on EB-NeRD Small, the classifier led at 10\% and the ranker at 100\%. Small training samples can therefore misrepresent both the size of the full-data gap and which method performs better.
+\end{abstract}
+\begin{IEEEkeywords}
+click classification, gradient boosting, learning to rank, learning curves, news recommendation, training set size
+\end{IEEEkeywords}
+%TC:endignore
+\section{Introduction}
+A team choosing a news ranking method may first train competing models on a fraction of its impression logs. If a click classifier leads on that sample, should the team discard the ranker? Even when the same method wins at both training sizes, the smaller experiment may give a misleading estimate of its advantage.
+
+News recommendation datasets such as MIND~\cite{mind} and EB-NeRD~\cite{eb} record which articles a reader clicked among those displayed together. A click classifier learns to predict a binary outcome for each candidate and orders articles by predicted click probability. A learning-to-rank model can instead use comparisons among candidates from the same impression during training. Both methods produce an ordered list, but they use the available labels differently.
+
+Prior studies have compared classifiers and rankers on news data~\cite{alari} and examined how pairwise reranking helps a pointwise model trained on fewer examples~\cite{kannen}. These experiments leave open a practical question: how does the gap change when both methods receive exactly the same additional impressions?
+
+We measure the gap by subtracting the classifier's normalized discounted cumulative gain at rank five (\nd) from the ranker's. Our primary question is whether this gap changes between 10\% and 100\% of the eligible training impressions. We also examine whether the direction of change persists across corpora, boosting libraries, and feature sets, and whether intermediate budgets reveal changes in the leading method.
+
+We compare paired learning curves at five nested budgets on \mind{} and \eb{} using XGBoost~\cite{xgb} and CatBoost~\cite{cat}. In the prespecified \mind{} comparison with XGBoost and four baseline features, the gap widened by 0.002348 \nd{} units. All seven descriptive comparisons also shifted in the ranker's favor. Yet on \mind{}, the CatBoost classifier still led at every budget under both feature sets.
+
+\section{Related Work}
+\subsection{Retrieval, Classification, and Ranking}
+The decision a recommender supports determines what counts as a correct prediction. Denisova et al.~\cite{procure} studied recommendations for regulated procurement. Malashin et al.~\cite{customs} used a hybrid recommender to classify commodity descriptions. Semantic retrieval~\cite{retrieval} addresses another decision: which items to return. In our setting, the log already specifies the candidates. We evaluate only their order.
+
+The prediction target also matters for news. EmoTg~\cite{emotg} uses XGBoost and Telegram post features to predict attributes of the ensuing discussion. We ask which articles an individual reader clicked among those displayed together. Aliah et al.~\cite{variety} studied dataset variety in Arabic text classification. We vary the amount of supervision within each corpus, keeping the feature definitions fixed. Unlike NRMS~\cite{nrms}, which learns representations of titles and reading histories, we measure their lexical overlap directly.
+
+\subsection{Learning from News Impressions}
+In the 2024 RecSys Challenge, Alari et al.~\cite{alari} compared classifiers and rankers using both CatBoost and LightGBM on EB-NeRD. The rankers achieved higher test AUC in both libraries. In a separate ablation, the authors varied the training set size for the CatBoost classifier but did not report a matching learning curve for the ranker~\cite[Sec.~6.2]{alari}.
+
+Lyzhin et al.~\cite{lyzhin} compared LambdaMART, YetiRank, and StochasticRank under a common experimental setup and studied variants that target specific ranking metrics. We compare each ranker with a classifier from the same library. This design lets us check whether a pattern recurs across implementations without attributing differences between libraries to the loss function alone.
+
+\subsection{What Changes When Training Data Are Reduced?}
+Larson et al.~\cite{larson} argued that recommender evaluation should consider how much user data an algorithm needs to reach a given level of effectiveness. For news, the observation window matters. Fujikawa et al.~\cite{fuji} compared training on different weeks and on their union. Extending a training window changes both the volume and age of the observations. We vary the fraction of impressions within each day instead.
+
+Kannen et al.~\cite{kannen} retained 5\% or 10\% of the pointwise examples in their MIND ablation while training the pairwise model on all available pairwise data. Reranking helped more when the initial pointwise model was weaker. We instead train two standalone models on the same subsets of complete impressions. Each retained impression keeps its original candidates, click labels, and reading history.
+
+\section{Methodology}
+\subsection{Ranking Task and Unit of Supervision}
+An impression consists of a reader's recorded history and the list of articles displayed to that reader at a particular time. We assigned an article a binary label of one if the reader clicked it during the impression and zero otherwise. The task was to reorder the displayed articles, not to retrieve candidates from the entire catalog.
+
+We varied the number of complete labeled impressions available for training. Selecting an impression retained all its candidates and labels. We neither sampled additional negatives nor shortened the supplied reading histories at smaller budgets. Thus, a 10\% budget represents access to approximately one tenth of the labeled training impressions, not one tenth of all information about each user. Because lists differ in length, a given fraction of impressions need not contain exactly the same fraction of candidate rows or positive labels.
+
+\subsection{Learning Objectives and Features}
+Within each boosting library, we trained a binary classifier and a learning-to-rank model on the same candidate rows. The classifier treated each candidate as a separate training example. At inference, we ranked candidates by their predicted click probabilities. The ranker used impression boundaries during training and ordered candidates by its output scores. We held the candidate lists and feature values fixed within each comparison.
+
+The baseline feature set (F0) comprised title length in characters and words, the number of articles in the supplied history, and the fraction of that history in the candidate's top-level category. We set the category fraction to zero for an empty history. The extended feature set (F1) added one measure of lexical overlap. Let $T$ denote the set of tokens in the candidate title and $H$ the union of title tokens across the user's history. We computed the Jaccard similarity $|T\cap H|/|T\cup H|$, assigning zero when either set was empty. We applied Unicode case folding and extracted alphanumeric tokens, treating underscores as separators. Neither feature set included identifiers or display positions.
+
+\subsection{Measuring Changes in the Performance Gap}
+We used normalized discounted cumulative gain~\cite{ndcg} at rank five (\nd) to evaluate each ranked list. For impression $i$ with $n_i$ candidates, we summed the binary labels at ranks $j=1,\ldots,\min(5,n_i)$, weighting each by $1/\log_2(j+1)$. We divided this sum by the corresponding value for an ideal ordering. Each impression contributed equally to the mean. We resolved equal scores using a SHA-256 hash of the impression and article identifiers, then the article identifier, without consulting click labels.
+
+For budget $b$ and sampling seed $s$, let $d_{i,s}(b)$ denote the ranker's \nd{} minus the classifier's \nd{} on impression $i$. We averaged these paired differences over evaluation impressions to obtain $\Delta_s(b)$. At partial budgets, $\Delta(b)$ is the mean of these gaps over the five training samples. The full budget used one pair of models. Our primary contrast was
+\begin{equation}\label{eq:c}
+ C=\Delta(100\%)-\Delta(10\%).
+\end{equation}
+For each sampling seed, we also computed $C_s=\Delta(100\%)-\Delta_s(10\%)$. These five contrasts differ only in the training sample used for the smaller budget. Their mean equals $C$.
+
+A positive $C$ means that the ranker gained ground relative to the classifier. It does not imply that the ranker won at either endpoint. Let $G_m$ be the change in mean \nd{} for method $m$ between the same endpoints. Then $C=G_{\rm rank}-G_{\rm cls}$. This decomposition distinguishes an improvement in the ranker from a decline in the classifier.
+
+\section{Experimental Setup}
+\subsection{Corpora and Evaluation Splits}
+We trained models separately on \mind{}~\cite{mind} and \eb{}~\cite{eb}. We reserved the official MIND development split and the labeled EB-NeRD validation split for final evaluation. Neither split was used for hyperparameter selection or early stopping. In each corpus, the last training impression preceded the first evaluation impression. All configurations within a corpus used the same evaluation impressions.
+
+We required unique candidates and at least one clicked and one unclicked article per impression. In \mind{}, two training records shared the same user, timestamp, history, candidates, and labels but differed in candidate order. We retained the record with the smaller impression identifier. We treated impression identifiers as local to each corpus and split. In EB-NeRD, repeated clicks on the same article counted as one positive label. This affected 514 training and 667 validation impressions without removing any lists. Table~\ref{tab:data} summarizes the resulting splits.
+\begin{table}[!t]
+\caption{Eligible impressions and candidates by split}\label{tab:data}\centering\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}llrrr@{}}\toprule
+Corpus & Split & Users & Impressions & Candidates\\\midrule
+MIND-small & Train & 50,000 & 156,964 & 5,843,441\\
+ & Dev & 50,000 & 73,152 & 2,740,998\\
+EB-NeRD Small & Train & 15,143 & 232,887 & 2,585,747\\
+ & Validation & 15,342 & 244,647 & 2,928,942\\\bottomrule
+\end{tabular}\end{table}
+
+\subsection{Training Budgets and Model Settings}
+For each sampling seed (42--46), we independently shuffled the impressions within each training day. We took prefixes of the same daily permutation at 10\%, 25\%, 50\%, and 75\%, rounding each daily sample size to the nearest integer with halves rounded up. Both libraries, learning objectives, and feature sets shared these nested samples.
+
+Each corpus contributed twenty partial samples and one full training set. Each supported eight fits: two libraries, two objectives, and two feature sets. We trained all 336 models (168 classifier--ranker pairs) on one Apple M4 Pro running macOS 15.8.3 and Python 3.13.11. The code, configuration, and aggregate results are available on GitHub.\footnote{\href{https://github.com/XTerris/news-ranking-models-comparison/tree/798ee886cedbd495f223499b5ac3b8a7049ece4c}{\nolinkurl{github.com/XTerris/news-ranking-models-comparison}}, commit \texttt{798ee88}.}
+
+% Confirm versions from the final Mac environment rather than the Colab pilot.
+% Versions verified against experiments/news-ranking/environment.md at 798ee88.
+We used XGBoost 3.4.1~\cite{xgb} with \texttt{binary:logistic} for classification and \texttt{rank:ndcg} for ranking~\cite{xgbdoc}. We set the pair-sampling method to \texttt{mean} and the number of pairs per candidate to four. CatBoost 1.2.8~\cite{cat} used \texttt{Logloss} and \texttt{YetiRank:mode=NDCG}, respectively~\cite{lyzhin,catdoc}. We fixed the number of boosting iterations at 200, tree depth at four, learning rate at 0.05, and model seed at 42. Two processes ran in parallel with four CPU threads per fit.
+
+\subsection{Statistical Analysis}
+We prespecified one two-sided test of $H_0:C=0$ for XGBoost on \mind{} with F0. For each evaluation impression, we computed
+\begin{equation}\label{eq:ci}
+ c_i=d_i(100\%)-\frac{1}{5}\sum_{s=42}^{46}d_{i,s}(10\%).
+\end{equation}
+The mean of these contributions equals the contrast in~\eqref{eq:c}. A reader may contribute multiple impressions. We therefore used a cluster bootstrap~\cite{field} with the evaluation user as the resampling unit to keep each reader's impressions together.
+
+Using NumPy 2.4.6 with seed 20261211, we drew 10,000 bootstrap samples of 50,000 evaluation users each, with replacement. Each draw included all impressions of the selected user, with multiplicity. We divided the sum of the sampled $c_i$ values by the sampled impression count. This preserved both the pairing between methods and the equal weighting of impressions. We used the linearly interpolated 2.5th and 97.5th percentiles as the 95\% confidence interval and rejected the null hypothesis if the interval excluded zero.
+
+The interval captures variation across evaluation users conditional on the fitted models. We reported the five sample-specific contrasts separately to describe sensitivity to training sample selection. We treated intermediate budgets and comparisons across libraries, corpora, and feature sets as descriptive analyses.
+
+%TC:ignore
+\begin{figure*}[!t]\centering
+\resizebox{.98\textwidth}{!}{\begin{tikzpicture}[x=.018cm,y=\learnstep,font=\footnotesize]
+\draw[cc,dashed] plot coordinates {(0,-72)(43,-72)};\node[right] at (50,-72){Classifier F0};
+\draw[rr,dashed] plot coordinates {(220,-72)(263,-72)};\node[right] at (270,-72){Ranker F0};
+\draw[cc] plot coordinates {(442,-72)(485,-72)};\node[right] at (492,-72){Classifier F1};
+\draw[rr] plot coordinates {(662,-72)(705,-72)};\node[right] at (712,-72){Ranker F1};
+\node[rotate=90] at (-86,260){Mean NDCG@5};
+\begin{scope}\panelaxes{(a) MIND-small: XGBoost}\yticks{0/0.320,60/0.310,120/0.300,180/0.290}
+\curve{cc,dashed}{149.30}{154.60}{153.94}{160.89}{154.31}
+\curve{rr,dashed}{99.02}{89.66}{82.88}{77.62}{89.95}
+\curve{cc}{45.39}{50.10}{61.96}{57.27}{44.36}
+\curve{rr}{24.39}{13.61}{8.47}{6.37}{2.53}\end{scope}
+\begin{scope}[shift={(470,0)}]\panelaxes{(b) MIND-small: CatBoost}\yticks{0/0.320,60/0.310,120/0.300,180/0.290}
+\curve{cc,dashed}{118.39}{122.50}{126.80}{131.73}{122.44}
+\curve{rr,dashed}{196.04}{186.78}{177.95}{181.36}{163.32}
+\curve{cc}{54.17}{60.78}{78.72}{70.27}{87.80}
+\curve{rr}{145.63}{126.96}{123.71}{129.87}{127.67}\end{scope}
+\begin{scope}[shift={(0,316)}]\panelaxes{(c) EB-NeRD Small: XGBoost}\yticks{0/0.402,48/0.400,96/0.398,144/0.396,192/0.394}
+\curve{cc,dashed}{195.28}{213.00}{205.93}{197.16}{198.17}
+\curve{rr,dashed}{164.29}{176.95}{171.72}{153.48}{152.23}
+\curve{cc}{46.86}{60.63}{42.55}{46.57}{73.41}
+\curve{rr}{39.65}{24.37}{19.50}{25.81}{36.24}\end{scope}
+\begin{scope}[shift={(470,316)}]\panelaxes{(d) EB-NeRD Small: CatBoost}\yticks{0/0.402,48/0.400,96/0.398,144/0.396,192/0.394}
+\curve{cc,dashed}{161.79}{164.59}{153.31}{141.81}{160.63}
+\curve{rr,dashed}{172.75}{157.17}{152.05}{143.54}{128.63}
+\curve{cc}{25.84}{48.83}{41.20}{44.47}{40.06}
+\curve{rr}{50.26}{33.58}{24.74}{19.61}{19.01}\end{scope}
+\node at (415,597){Eligible training impressions (\%)};
+\end{tikzpicture}}
+\caption{Mean NDCG@5 across five samples per partial budget and one fit per method at 100\%. F1 adds title--history Jaccard similarity to F0. Vertical scales differ between corpora.}\label{fig:learn}
+\end{figure*}
+%TC:endignore
+\section{Results and Discussion}
+\subsection{How the Two Methods Responded to More Training Data}
+In the prespecified \mind{} comparison with XGBoost and F0, the ranker's mean \nd{} advantage increased from 0.008379 at 10\% to 0.010727 at 100\%. The change was $C=+0.002348$ (95\% user-cluster bootstrap confidence interval: [0.001266, 0.003414]). The interval excluded zero, so we rejected the null hypothesis of no change. We did not specify a threshold for practical importance.
+
+Both methods contributed to the wider gap [Fig.~\ref{fig:learn}(a)]. The ranker's \nd{} rose from 0.303497 to 0.305009, while the classifier's fell from 0.295117 to 0.294282. All eight rankers scored higher at 100\% than at 10\%, whereas six of the eight classifiers scored lower (Table~\ref{tab:gap}).
+\begin{table}[!t]\centering
+\caption{Endpoint gaps and changes in units of 0.001 NDCG@5}\label{tab:gap}
+\footnotesize\setlength{\tabcolsep}{2pt}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lcrrrrr@{}}\toprule
+Library & Set & $\Delta(10\%)$ & $\Delta(100\%)$ & $G_{\rm rank}$ & $G_{\rm cls}$ & $C$\\\midrule
+\multicolumn{7}{@{}l}{\textbf{MIND-small}}\\
+XGBoost & F0 & 8.379&10.727&1.512&$-0.835$&\textbf{2.348}\\
+XGBoost & F1 & 3.500&6.973&3.644&0.171&3.473\\
+CatBoost & F0 &$-12.942$&$-6.812$&5.454&$-0.676$&6.130\\
+CatBoost & F1 &$-15.243$&$-6.645$&2.993&$-5.605$&8.598\\\midrule
+\multicolumn{7}{@{}l}{\textbf{EB-NeRD Small}}\\
+XGBoost & F0 &1.291&1.914&0.503&$-0.120$&0.623\\
+XGBoost & F1 &0.300&1.549&0.142&$-1.106$&1.248\\
+CatBoost & F0 &$-0.457$&1.333&1.838&0.048&1.790\\
+CatBoost & F1 &$-1.017$&0.877&1.302&$-0.592$&1.894\\\bottomrule
+\end{tabular*}\par\smallskip
+\parbox{\columnwidth}{\raggedright $\Delta$: ranker minus classifier. $G$: score change from 10\% to 100\%. Bold marks the prespecified contrast. Differences were calculated before rounding.}
+\end{table}
+
+\subsection{When a Smaller Sample Identifies a Different Winner}
+On \mind{}, XGBoost rankers led at every budget with both feature sets, whereas CatBoost classifiers always led [Fig.~\ref{fig:learn}(a)--(b)]. CatBoost with F1 showed the largest endpoint change ($C=+0.008598$), yet the ranker still trailed by 0.006645 at 100\%. Its improvement of 0.002993 contributed less to closing the gap than the classifier's decline of 0.005605.
+
+On \eb{}, the XGBoost ranker again led at every budget [Fig.~\ref{fig:learn}(c)]. For CatBoost, the classifier led at 10\% and the ranker at 100\% with both feature sets [Fig.~\ref{fig:learn}(d)]. With F0, the gap moved from $-0.000457$ to $+0.001333$. We did not test these differences in leadership separately.
+
+The F0 gap in this last comparison changed sign three times. Its absolute value was below 0.0001 at both 50\% and 75\%. These observations provide little basis for estimating a single training size at which one method becomes preferable.
+
+%TC:ignore
+\begin{figure*}[!t]\centering
+\resizebox{.98\textwidth}{!}{\begin{tikzpicture}[x=.019cm,y=\contraststep,font=\footnotesize]
+\fill[cls!8](-368,-21) rectangle (562,38);
+\fill[black!3](-368,177) rectangle (562,348);
+\node[anchor=west] at (-368,-46){\textbf{Corpus}};
+\node[anchor=west] at (-244,-46){\textbf{Library}};
+\node at (-133,-46){\textbf{Set}};
+\node[anchor=east] at (560,-46){$1000\,C$};
+\draw[black!75,fill=white,line width=.6pt](-62,-46) circle[radius=1.7pt];
+\node[anchor=west] at (-52,-46){Training sample};
+\fill[cls](107,-56)--(114,-46)--(107,-36)--(100,-46)--cycle;
+\node[anchor=west] at (118,-46){Mean};
+\draw[rnk,line width=.9pt](215,-46)--(255,-46) (215,-54)--(215,-38) (255,-54)--(255,-38);
+\node[anchor=west] at (261,-46){95\% CI (primary only)};
+\foreach \u/\v in {-80/-2,0/0,80/2,160/4,240/6,320/8,400/10,480/12}{\draw[gray!35](\u,-21)--(\u,348);\node at (\u,370){$\v$};}
+\draw[black,line width=.65pt] (0,-21)--(0,348);
+\draw[gray!65](-368,177)--(562,177);
+\crow{0}{MIND-small}{XGBoost}{F0}{93.90}{146.91/-12,141.05/0,74.59/-10,30.27/0,76.70/9}{2.348}
+\draw[rnk,line width=1pt](50.63,26)--(136.55,26) (50.63,19)--(50.63,33) (136.55,19)--(136.55,33);
+\node[anchor=west,text=rnk,fill=cls!8,inner sep=1pt] at (233,5){$[1.266,\,3.414]$};
+\crow{54}{MIND-small}{XGBoost}{F1}{138.92}{118.54/-8,204.80/0,114.80/8,32.98/0,223.48/0}{3.473}
+\crow{103}{MIND-small}{CatBoost}{F0}{245.19}{410.44/0,-81.70/0,260.22/0,330.94/0,306.05/0}{6.130}
+\crow{152}{MIND-small}{CatBoost}{F1}{343.92}{465.58/-7,218.39/0,252.80/0,325.96/0,456.89/7}{8.598}
+\crow{202}{EB-NeRD Small}{XGBoost}{F0}{24.92}{33.03/-11,94.74/0,-9.09/-8,-3.18/8,9.12/0}{0.623}
+\crow{243}{EB-NeRD Small}{XGBoost}{F1}{49.94}{23.98/0,69.68/0,106.78/0,55.46/-13,-6.22/0}{1.248}
+\crow{284}{EB-NeRD Small}{CatBoost}{F0}{71.60}{71.43/-17,42.02/-6,92.30/-6,49.97/6,102.30/6}{1.790}
+\crow{325}{EB-NeRD Small}{CatBoost}{F1}{75.77}{67.24/-11,107.23/-8,93.51/0,1.87/0,109.02/8}{1.894}
+\node at (200,406){Change in ranker-minus-classifier gap ($\times\,1000$)};
+\end{tikzpicture}}
+\caption{Change in the NDCG@5 gap from 10\% to 100\%. Each row shares one full-budget model pair. Vertical offsets separate nearby samples. The capped line shows the primary user-cluster bootstrap interval. Positive values indicate a relative gain, not necessarily a higher final score.}\label{fig:contrast}
+\end{figure*}
+%TC:endignore
+\subsection{Sensitivity to the Training Sample}
+In the primary comparison, all five sample-specific contrasts were positive, ranging from 0.000757 to 0.003673 (Fig.~\ref{fig:contrast}). The other seven configurations also had positive mean contrasts, but three included at least one negative sample-specific contrast. On \eb{} with XGBoost and F0, two of the five samples yielded a negative contrast despite a positive mean of 0.000623.
+
+The spread across samples describes sensitivity to training sample selection. The bootstrap interval instead quantifies uncertainty across evaluation users. Because the five contrasts share one full-budget model pair, they are not independent replications of the experiment.
+
+For every matched library and feature set, the mean change was smaller on \eb{} than on \mind{}. The median training impression contained eight candidates on \eb{} and 24 on \mind{}. Median reading histories contained 253 and 19 articles, respectively. These differences complicate comparisons of effect sizes across corpora. They do not establish why the contrasts differed.
+
+\subsection{What Intermediate Budgets and Features Add}
+Seven of the eight gap curves changed direction at least once. The exception was CatBoost with F0 on \mind{}: the ranker trailed throughout, but its deficit narrowed at every step. In the primary comparison, the gap peaked at 0.013879 at 75\% and then narrowed by 0.003152. Over this last step, the ranker's score fell while the classifier's rose. The decrease in the gap exceeded the net increase between 10\% and 100\%. The peak identifies the largest observed separation between methods, not an optimal training budget.
+
+Adding Jaccard similarity increased mean \nd{} for both methods in all 20 combinations of corpus, library, and budget. Its effect on the gap depended on which method gained more. On \mind{} at 100\%, the XGBoost classifier gained 0.018324 and the ranker gained 0.014570. The feature therefore narrowed the gap by 0.003754. It narrowed the gap even more at 10\% (0.004880). Consequently, the endpoint contrast increased even though the full-budget advantage decreased.
+
+\subsection{Implications for Model Selection}
+Kannen et al.~\cite{kannen} observed larger reranking gains when the initial pointwise model was weaker. Their pairwise stage retained the full training data. Here, both standalone methods received the same additional impressions. The distinction matters when choosing between adding a trained reranker to a pipeline and selecting an objective at a shared training budget.
+
+The full-budget CatBoost ordering on \eb{} agrees with the test AUC ordering reported by Alari et al.~\cite{alari}. The metrics, features, and evaluation splits differ, so the margins are not directly comparable. Keeping only the classifier after our 10\% comparison would have eliminated the method with the higher full-budget score on this corpus.
+
+\section{Limitations}
+We varied the number of labeled training impressions within a fixed time window. Each retained impression preserved the reader's recorded history and the full candidate list. A smaller budget therefore does not simulate a newly launched service with little information about its readers. Nor does it capture changes in the news supply or readership as a service accumulates data over time.
+
+We evaluated two boosting libraries and two compact feature sets on one temporal split per corpus. The results may differ with richer article representations, other ranking objectives, or different evaluation periods. We held model settings fixed across budgets. The observed curves describe these settings rather than the best performance attainable after tuning each method separately at each budget.
+
+Only the prespecified \mind{} comparison with XGBoost and F0 received a confirmatory test. The user-cluster bootstrap quantifies uncertainty across evaluation users conditional on the fitted models. It does not account for retraining on new samples or varying the model seed.
+
+Finally, display position can affect whether readers notice and click an article~\cite{joachims}. Excluding position from the features does not remove this bias from logged labels. Offline \nd{} measures how highly the models rank the articles readers clicked under the original display conditions. It cannot establish how readers would respond to a different ordering.
+
+\section{Conclusion}
+On \mind{} with XGBoost and F0, increasing the training budget from 10\% to 100\% widened the ranker's advantage by 0.002348 \nd{} units (95\% confidence interval: [0.001266, 0.003414]). The seven descriptive comparisons also shifted in the ranker's favor. Only the two CatBoost comparisons on \eb{} changed leaders between endpoints. A small sample may misstate the margin even when it identifies the eventual winner. We recommend comparing both methods at the intended training budget before ruling either one out.
+
+%TC:ignore
+\begin{thebibliography}{20}
+\bibitem{mind} F. Wu et al., ``MIND: A large-scale dataset for news recommendation,'' in \emph{Proc. ACL}, 2020, pp. 3597--3606, doi: 10.18653/v1/2020.acl-main.331.
+\bibitem{eb} J. Kruse et al., ``EB-NeRD: A large-scale dataset for news recommendation,'' in \emph{Proc. RecSys Challenge}, 2024, pp. 1--11, doi: 10.1145/3687151.3687152.
+\bibitem{alari} A. Alari et al., ``Exploiting contextual normalizations and article endorsement for news recommendation,'' in \emph{Proc. RecSys Challenge}, 2024, pp. 17--21, doi: 10.1145/3687151.3687154.
+\bibitem{kannen} N. Kannen, Y. Ma, G. J. J. Van Den Burg, and J. B. Faddoul, ``Efficient pointwise-pairwise learning-to-rank for news recommendation,'' in \emph{Findings of ACL: EMNLP}, 2024, pp. 12403--12418, doi: 10.18653/v1/2024.findings-emnlp.723.
+\bibitem{xgb} T. Chen and C. Guestrin, ``XGBoost: A scalable tree boosting system,'' in \emph{Proc. ACM SIGKDD}, 2016, pp. 785--794, doi: 10.1145/2939672.2939785.
+\bibitem{cat} L. Prokhorenkova, G. Gusev, A. Vorobev, A. V. Dorogush, and A. Gulin, ``CatBoost: Unbiased boosting with categorical features,'' in \emph{Adv. Neural Inf. Process. Syst.}, vol. 31, 2018.
+% English translations of Russian titles. BMSTU catalogue IDs: 590701, 583210, 598356, 597028.
+% The comment above refers to v4 only. All five entries below replace those sources.
+\bibitem{procure} A. I. Denisova, D. A. Sozaeva, and K. V. Gonchar, ``Development of recommendation systems to improve the efficiency of regulated procurement in the electric power industry,'' \emph{Business Informatics}, vol. 19, no. 2, pp. 25--40, 2025, doi: \url{10.17323/2587-814X.2025.2.25.40}.
+\bibitem{customs} I. P. Malashin et al., ``LLM-augmented hybrid recommendation system for structured classification of customs commodity descriptions,'' in \emph{Companion Proc. ACM Web Conf.}, 2026, pp. 721--728, doi: 10.1145/3774905.3795719.
+\bibitem{retrieval} L. G. Amirkhanyan and A. E. Brom, ``Automating information retrieval with semantic data processing,'' in \emph{Proc. REEPE}, 2025, pp. 1--5, doi: \url{10.1109/REEPE63962.2025.10971021}.
+\bibitem{emotg} S. O. Kurashkin et al., ``EmoTg: Modeling social response to Telegram posts using LLM and NLP features,'' in \emph{Companion Proc. ACM Web Conf.}, 2026, pp. 1399--1409, doi: 10.1145/3774905.3795851.
+\bibitem{variety} M. Aliah, D. V. Berezkin, and I. A. Kozlov, ``Enhancing Arabic text classification: The impact of dataset variety on BERT model,'' in \emph{Proc. REEPE}, 2025, pp. 1--7, doi: \url{10.1109/REEPE63962.2025.10971045}.
+\bibitem{nrms} C. Wu, F. Wu, S. Ge, T. Qi, Y. Huang, and X. Xie, ``Neural news recommendation with multi-head self-attention,'' in \emph{Proc. EMNLP-IJCNLP}, 2019, pp. 6389--6394, doi: 10.18653/v1/D19-1671.
+\bibitem{lyzhin} I. Lyzhin, A. Ustimenko, A. Gulin, and L. Prokhorenkova, ``Which tricks are important for learning to rank?'' in \emph{Proc. ICML}, PMLR, vol. 202, 2023, pp. 23264--23278.
+\bibitem{larson} M. Larson, A. Zito, B. Loni, and P. Cremonesi, ``Towards minimal necessary data: The case for analyzing training data requirements of recommender algorithms,'' presented at \emph{FATREC}, Como, Italy, 2017, doi: 10.18122/B2VX12.
+\bibitem{fuji} K. Fujikawa, N. Murakami, and Y. Sugawara, ``Enhancing news recommendation with transformers and ensemble learning,'' in \emph{Proc. RecSys Challenge}, 2024, pp. 42--47, doi: 10.1145/3687151.3687160.
+\bibitem{ndcg} K. J\"arvelin and J. Kek\"al\"ainen, ``Cumulated gain-based evaluation of IR techniques,'' \emph{ACM Trans. Inf. Syst.}, vol. 20, no. 4, pp. 422--446, 2002, doi: 10.1145/582415.582418.
+\bibitem{xgbdoc} XGBoost Developers, ``Learning to rank,'' \emph{XGBoost Documentation}. Accessed: Dec. 16, 2026. [Online]. Available: \url{https://xgboost.readthedocs.io/en/stable/tutorials/learning_to_rank.html}
+\bibitem{catdoc} CatBoost Developers, ``Ranking: Objectives and metrics,'' \emph{CatBoost Documentation}. Accessed: Dec. 16, 2026. [Online]. Available: \url{https://catboost.ai/docs/en/concepts/loss-functions-ranking}
+\bibitem{field} C. A. Field and A. H. Welsh, ``Bootstrapping clustered data,'' \emph{J. Roy. Stat. Soc. Ser. B Stat. Methodol.}, vol. 69, no. 3, pp. 369--390, 2007, doi: \url{10.1111/j.1467-9868.2007.00593.x}.
+\bibitem{joachims} T. Joachims, A. Swaminathan, and T. Schnabel, ``Unbiased learning-to-rank with biased feedback,'' in \emph{Proc. ACM WSDM}, 2017, pp. 781--789, doi: 10.1145/3018661.3018699.
+\end{thebibliography}
+%TC:endignore
+\end{document}
